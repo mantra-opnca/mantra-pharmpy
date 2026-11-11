@@ -1,0 +1,19 @@
+[project]
+name = "mantra-pharmpy"
+version = "0.1.0"
+description = "Bounded PharmPy adapter for MANTRA model packages"
+requires-python = ">=3.12,<3.14.1"
+dependencies = ["pharmpy-core==2.2.0", "rfc8785>=0.1.4,<0.2"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+mantra-pharmpy = "mantra_pharmpy.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
