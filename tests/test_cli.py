@@ -114,3 +114,54 @@ def test_cli_comma_separated_times_and_output_flags(tmp_path):
     fp = json.loads(res.stdout)
     assert fp["times"] == [0.5, 1.0, 2.0, 4.0]
     assert len(fp["predictions"]) == 4
+
+
+def test_cli_iov_export_and_import_with_events_and_lossy_opt_in(tmp_path):
+    """Issue #172: CLI `--events`, `--data-binding`, `--occasion-levels`, and `--allow-lossy-iov`
+    flags on `export-model` and `export-envelope`."""
+    root = _root()
+    form_path = root / "fixtures" / "one_compartment_oral_iov_formulation.model.json"
+    events_path = root / "fixtures" / "one_compartment_oral_iov.events.json"
+
+    exported_mod = tmp_path / "iov_lossy.mod"
+    export_cert = tmp_path / "iov_lossy.cert.json"
+    env_path = tmp_path / "iov_lossy.env.json"
+    imported_mod = tmp_path / "iov_imported.model.json"
+    import_cert = tmp_path / "iov_imported.cert.json"
+
+    _run_cli(
+        "export-model",
+        str(form_path),
+        "-o",
+        str(exported_mod),
+        "--events",
+        str(events_path),
+        "--allow-lossy-iov",
+        "--certificate",
+        str(export_cert),
+    )
+    cert_data = json.loads(export_cert.read_text())
+    assert cert_data["accepted"] is True
+    assert cert_data["lossy_approved"] is True
+    assert cert_data["occasion_binding"]["synthesized_occ"]["k_max"] == 2
+
+    _run_cli(
+        "export-envelope",
+        str(form_path),
+        "-o",
+        str(env_path),
+        "--events",
+        str(events_path),
+        "--allow-lossy-iov",
+    )
+    _run_cli(
+        "import-envelope",
+        str(env_path),
+        "-o",
+        str(imported_mod),
+        "--certificate",
+        str(import_cert),
+    )
+    imp_cert_data = json.loads(import_cert.read_text())
+    assert imp_cert_data["accepted"] is True
+    assert imp_cert_data["lossy_approved"] is True

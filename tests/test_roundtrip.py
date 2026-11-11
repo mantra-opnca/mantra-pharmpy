@@ -465,10 +465,11 @@ def test_mbma_order_statistic_summary_stops_translation():
         raise AssertionError("an mbma_order_statistic_summary was silently translated")
 
 
-def test_occasion_level_block_stops_export():
+def test_occasion_level_block_without_categories_or_malformed_rule_stops_export():
     root = Path(__file__).parents[3]
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
-    package["scientific_model"]["random_effects"].append(
+    bad_pkg = json.loads(json.dumps(package))
+    bad_pkg["scientific_model"]["random_effects"].append(
         {
             "id": "IOV",
             "effects": ["KAPPA_CL"],
@@ -476,12 +477,56 @@ def test_occasion_level_block_stops_export():
             "level": {"occasion": {"trigger": {"series_change": {"series": "period"}}}},
         }
     )
-    try:
-        to_pharmpy(package)
-    except ValueError as error:
-        assert "unsupported random-effect level" in str(error)
-    else:
-        raise AssertionError("occasion-level block was silently exported as IIV")
+    with pytest.raises(ValueError, match="missing a valid 'trigger'"):
+        to_pharmpy(bad_pkg)
+
+    # Valid OccasionRule on series_change, but no category levels supplied via events/data_binding/occasion_levels
+    unpaired_pkg = json.loads(json.dumps(package))
+    unpaired_pkg["scientific_model"]["random_effects"].append(
+        {
+            "id": "IOV",
+            "effects": ["KAPPA_CL"],
+            "covariance": [[0.05]],
+            "level": {
+                "occasion": {
+                    "trigger": {"kind": "series_change", "series": "period"},
+                    "sharing": {
+                        "mode": "pooled_by_key",
+                        "key": {"source": "series_value", "series": "period"},
+                    },
+                    "before_first_boundary": "reject",
+                }
+            },
+        }
+    )
+    with pytest.raises(ValueError, match="requires at least 2 occasion category levels"):
+        to_pharmpy(unpaired_pkg)
+
+    # Period-level and Group-level blocks are always refused
+    for tier_level, match_str in (
+        (
+            {
+                "period": {
+                    "trigger": {"kind": "series_change", "series": "subperiod"},
+                    "sharing": {"mode": "independent"},
+                    "before_first_boundary": "reject",
+                }
+            },
+            "period-level",
+        ),
+        ({"group": {"covariate": "SITE"}}, "group-level"),
+    ):
+        tier_pkg = json.loads(json.dumps(package))
+        tier_pkg["scientific_model"]["random_effects"].append(
+            {
+                "id": "NESTED",
+                "effects": ["ZETA_CL"],
+                "covariance": [[0.02]],
+                "level": tier_level,
+            }
+        )
+        with pytest.raises(ValueError, match=match_str):
+            to_pharmpy(tier_pkg)
 
 
 def test_initial_state_stops_export():
@@ -495,9 +540,11 @@ def test_initial_state_stops_export():
         raise AssertionError("declared initial amounts were silently dropped on export")
 
 
-def test_pharmpy_iov_stops_import():
+def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
     import pandas as pd
     import pharmpy.modeling as modeling
+    import sympy
+    from pharmpy.model import NormalDistribution, Parameter, Parameters, RandomVariables
 
     root = Path(__file__).parents[3]
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
@@ -513,14 +560,52 @@ def test_pharmpy_iov_stops_import():
             "MDV": [1, 0, 1, 0],
         }
     )
-    model = modeling.add_iov(model.replace(dataset=dataset), "OCC", ["ETA_CL"])
-    assert model.random_variables.iov.names
-    try:
-        from_pharmpy(model)
-    except ValueError as error:
-        assert "unsupported inter-occasion variability" in str(error)
-    else:
-        raise AssertionError("PharmPy IOV was silently imported")
+    iov_model = modeling.add_iov(model.replace(dataset=dataset), "OCC", ["ETA_CL"])
+    assert iov_model.random_variables.iov.names
+    reconstructed, cert = from_pharmpy(iov_model)
+    assert cert["accepted"] is True
+    assert "occasion_binding" in cert
+    assert cert["occasion_binding"]["column"] == "OCC"
+    assert cert["occasion_binding"]["categories"] == ["1", "2"]
+    iov_blocks = [
+        b
+        for b in reconstructed["scientific_model"]["random_effects"]
+        if b.get("level") is not None
+    ]
+    assert len(iov_blocks) == 1
+    assert iov_blocks[0]["effects"] == ["KAPPA_CL"]
+    assert iov_blocks[0]["level"] == {
+        "occasion": {
+            "trigger": {"kind": "series_change", "series": "occ"},
+            "sharing": {
+                "mode": "pooled_by_key",
+                "key": {"source": "series_value", "series": "occ"},
+            },
+            "before_first_boundary": "reject",
+        }
+    }
+
+    # Breaking the SAME variance invariant (different variance parameters per occasion slice)
+    # must be refused with "unsupported inter-occasion variability".
+    non_same_params = list(iov_model.parameters) + [
+        Parameter("OMEGA_IOV_1_OCC2", 0.02, lower=0.0)
+    ]
+    non_same_rvs = [
+         (
+            NormalDistribution.create(
+                dist.names[0], "iov", 0, sympy.Symbol("OMEGA_IOV_1_OCC2")
+            )
+            if dist.names == ("ETA_IOV_1_2",)
+            else dist
+        )
+        for dist in iov_model.random_variables
+    ]
+    broken_model = iov_model.replace(
+        parameters=Parameters.create(non_same_params),
+        random_variables=RandomVariables.create(non_same_rvs),
+    )
+    with pytest.raises(ValueError, match="unsupported inter-occasion variability"):
+        from_pharmpy(broken_model)
 
 
 def test_unsupported_expression_stops_translation():
@@ -1326,3 +1411,175 @@ def test_fixed_variances_joined_through_a_partial_set_of_fixed_covariances_are_r
     fixed = pm.fix_parameters(model, ["OMEGA_ETA_CL", "OMEGA_ETA_V", "OMEGA_ETA_KA", "OMEGA_ETA_CL_ETA_V", "OMEGA_ETA_V_ETA_KA"])
     with pytest.raises(ValueError, match="no held target says"):
         from_pharmpy(fixed)
+
+
+def _series_change_iov_package(sharing_mode: str = "pooled_by_key") -> dict:
+    root = Path(__file__).parents[3]
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text())
+    sharing = (
+        {
+            "mode": "pooled_by_key",
+            "key": {"source": "series_value", "series": "period"},
+        }
+        if sharing_mode == "pooled_by_key"
+        else {"mode": "independent"}
+    )
+    pkg["scientific_model"]["random_effects"][1]["level"] = {
+        "occasion": {
+            "trigger": {"kind": "series_change", "series": "period"},
+            "sharing": sharing,
+            "before_first_boundary": "reject",
+        }
+    }
+    return pkg
+
+
+def test_iov_series_change_pooled_and_independent_round_trip():
+    """Issue #172 (RQ1-RQ4): `series_change` with `pooled_by_key` is `exact`, while `independent`
+    verified against `events` with no revisited series values is `equivalent_rewrite`."""
+    root = Path(__file__).parents[3]
+    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text())
+    binding = json.loads((root / "fixtures" / "one_compartment_oral_iov.binding.json").read_text())
+
+    # 1. pooled_by_key with data_binding and events -> exact
+    pkg_pooled = _series_change_iov_package("pooled_by_key")
+    model, cert = to_pharmpy(pkg_pooled, events=events, data_binding=binding)
+    assert cert["accepted"] is True
+    assert cert["lossy_approved"] is False
+    occ_entry = next(
+        e for e in cert["entries"] if e["construct"] == "random_effects.IOV.level.occasion"
+    )
+    assert occ_entry["class"] == "exact"
+    assert cert["occasion_binding"]["column"] == "PERIOD"
+    assert cert["occasion_binding"]["categories"] == ["1", "2", "3"]
+    assert cert["occasion_binding"]["data_binding_series_column"] == binding["series_columns"][0]
+
+    reconstructed, recon_cert = from_pharmpy(model)
+    assert recon_cert["accepted"] is True
+    assert canonical_hash(reconstructed) == canonical_hash(pkg_pooled)
+
+    env = export_envelope(pkg_pooled, events=events, data_binding=binding)
+    imported_pkg, imp_cert = import_envelope(env)
+    assert imp_cert["accepted"] is True
+    assert canonical_hash(imported_pkg) == canonical_hash(pkg_pooled)
+    assert imp_cert["occasion_binding"]["categories"] == ["1", "2", "3"]
+
+    # 2. independent with non-revisiting events -> equivalent_rewrite
+    pkg_ind = _series_change_iov_package("independent")
+    with pytest.raises(ValueError, match="requires `events` to verify non-revisitation"):
+        to_pharmpy(pkg_ind, occasion_levels=["1", "2", "3"])
+
+    model_ind, cert_ind = to_pharmpy(pkg_ind, events=events, data_binding=binding)
+    assert cert_ind["accepted"] is True
+    ind_entry = next(
+        e for e in cert_ind["entries"] if e["construct"] == "random_effects.IOV.level.occasion"
+    )
+    assert ind_entry["class"] == "equivalent_rewrite"
+
+    env_ind = export_envelope(pkg_ind, events=events, data_binding=binding)
+    imported_ind, imp_cert_ind = import_envelope(env_ind)
+    assert imp_cert_ind["accepted"] is True
+    assert canonical_hash(imported_ind) == canonical_hash(pkg_ind)
+
+
+def test_iov_dense_block_diagonal_cholesky_held_and_omega_leaf_round_trip():
+    """Issue #172: IOV blocks support multi-effect covariance Pi, `covariance_cholesky` factors,
+    companion `held_request` covariance holds (`random_effect_group` and `covariance_cell`),
+    `omega` expression leaves, and reject `structure` on non-subject blocks (issue #34)."""
+    pkg = _series_change_iov_package("pooled_by_key")
+    # Expand IOV to 2 effects (KAPPA_CL, KAPPA_V) with held covariance_cell and omega leaf
+    pkg["scientific_model"]["random_effects"][1]["effects"] = ["KAPPA_CL", "KAPPA_V"]
+    pkg["scientific_model"]["random_effects"][1]["covariance"] = [
+        [0.04, 0.0],
+        [0.0, 0.09],
+    ]
+    pkg["scientific_model"]["individual_parameters"][1]["expression"] = {
+        "op": "multiply",
+        "args": [
+            {"op": "fixed", "id": "V"},
+            {
+                "op": "exp",
+                "arg": {
+                    "op": "add",
+                    "args": [
+                        {"op": "random_effect", "id": "ETA_V"},
+                        {"op": "random_effect", "id": "KAPPA_V"},
+                        {
+                            "op": "omega",
+                            "block": "IOV",
+                            "row": "KAPPA_CL",
+                            "col": "KAPPA_CL",
+                            "form": "variance",
+                        },
+                    ],
+                },
+            },
+        ],
+    }
+    held = _held({"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_CL", "KAPPA_V"]})
+    model, cert = to_pharmpy(pkg, held_request=held, occasion_levels=["1", "2", "3"])
+    assert cert["accepted"] is True
+    assert _fixed_omegas(model) == ["OMEGA_IOV_KAPPA_CL_KAPPA_V"]
+
+    reconstructed, recon_cert = from_pharmpy(model)
+    assert recon_cert["accepted"] is True
+    assert recon_cert["held_parameter_request"] == held
+    assert canonical_hash(reconstructed) == canonical_hash(pkg)
+
+    # Declaring `structure` on an occasion block is refused (issue #34)
+    import copy
+
+    structured_iov_pkg = copy.deepcopy(pkg)
+    structured_iov_pkg["scientific_model"]["random_effects"][1]["structure"] = {
+        "kind": "block_diagonal",
+        "blocks": [["KAPPA_CL"], ["KAPPA_V"]],
+    }
+    with pytest.raises(ValueError, match="subject-level block only"):
+        to_pharmpy(structured_iov_pkg, occasion_levels=["1", "2", "3"])
+
+    # Cholesky-declared dense IOV block
+    chol_pkg = _series_change_iov_package("pooled_by_key")
+    chol_pkg["scientific_model"]["random_effects"][1].pop("covariance", None)
+    chol_pkg["scientific_model"]["random_effects"][1]["covariance_cholesky"] = [[0.2]]
+    m_chol, cert_chol = to_pharmpy(chol_pkg, occasion_levels=["1", "2"])
+    assert cert_chol["accepted"] is True
+    recon_chol, _ = from_pharmpy(m_chol)
+    assert canonical_hash(recon_chol) == canonical_hash(chol_pkg)
+
+
+def test_iov_lossy_synthesized_occ_opt_in_and_default_refusal():
+    """Issue #172 (RQ3 & RQ4): dose-triggered, `series_occurrence`, pre-boundary, and revisited
+    `independent` occasion rules are rejected by default (`class: unsupported`) and exported only
+    when `allow_lossy_iov=True` with `events` (`class: lossy`, `lossy_approved: True`)."""
+    root = Path(__file__).parents[3]
+    form_pkg = json.loads(
+        (root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text()
+    )
+    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text())
+
+    # 1. Refused by default when allow_lossy_iov=False
+    with pytest.raises(ValueError, match="allow_lossy_iov=True"):
+        to_pharmpy(form_pkg, events=events)
+
+    # 2. Refused when allow_lossy_iov=True but events is omitted
+    with pytest.raises(ValueError, match="requires `events`"):
+        to_pharmpy(form_pkg, allow_lossy_iov=True)
+
+    # 3. Exported when allow_lossy_iov=True with events
+    model, cert = to_pharmpy(form_pkg, events=events, allow_lossy_iov=True)
+    assert cert["accepted"] is True
+    assert cert["lossy_approved"] is True
+    occ_entry = next(
+        e for e in cert["entries"] if e["construct"] == "random_effects.IOV.level.occasion"
+    )
+    assert occ_entry["class"] == "lossy"
+    synth = cert["occasion_binding"]["synthesized_occ"]
+    assert synth["k_max"] == 2
+    assert synth["categories"] == ["1", "2"]
+    assert synth["subject_group_counts"] == {"subject-1": 2, "subject-2": 2, "subject-3": 1}
+
+    env = export_envelope(form_pkg, events=events, allow_lossy_iov=True)
+    assert env["lossy_approved"] is True
+    _, imp_cert = import_envelope(env)
+    assert imp_cert["accepted"] is True
+    assert imp_cert["lossy_approved"] is True

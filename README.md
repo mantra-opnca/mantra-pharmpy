@@ -48,7 +48,8 @@ A natural question is why a model-object adapter to PharmPy is useful — and wh
 | **Compartmental edits** (1-comp $\leftrightarrow$ $N$-comp mammillary) | `pm.add_peripheral_compartment`, `pm.remove_peripheral_compartment` | Transform in Python with `pharmpy.modeling` $\rightarrow$ `from_pharmpy(..., unit_overrides=...)` $\rightarrow$ `mantra fit` |
 | **Residual error edits** (additive, proportional, combined, lognormal) | `pm.set_additive_error_model`, `pm.set_proportional_error_model`, `pm.set_combined_error_model`, `pm.use_thetas_for_error_stdev` | Transform in Python with `pharmpy.modeling` $\rightarrow$ `from_pharmpy(..., unit_overrides=...)` $\rightarrow$ `mantra fit` |
 | **$\Omega$ block structure edits** (dense $\leftrightarrow$ block-diagonal) | `pm.split_joint_distribution`, `pm.create_joint_distribution` | Transform in Python with `pharmpy.modeling` $\rightarrow$ `from_pharmpy` $\rightarrow$ `mantra fit` |
-| **Parameter fixing & bounds** (scalar $\theta$ and $\Omega$ cells/groups) | `pm.fix_parameters`, `pm.unfix_parameters`, `pm.set_initial_estimates`, `pm.set_lower_bounds`, `pm.set_upper_bounds` | Transform in Python $\rightarrow$ `from_pharmpy` emits `held_parameter_request` sidecar $\rightarrow$ `mantra fit --held-parameters` |
+| **Inter-occasion variability (IOV)** (`Piecewise` over `OCC` $\leftrightarrow$ `RandomEffectLevel::Occasion`) | `pm.add_iov` (`disjoint`, `joint`, `explicit`, `same-as-iiv`), `pm.remove_iov` | Transform in Python $\rightarrow$ `from_pharmpy` emits `RandomEffectLevel::Occasion` + `cert["occasion_binding"]` $\rightarrow$ `mantra bind-data` / `mantra evaluate-population` |
+| **Parameter fixing & bounds** (scalar $\theta$ and $\Omega$/$\Pi$ cells/groups) | `pm.fix_parameters`, `pm.unfix_parameters`, `pm.set_initial_estimates`, `pm.set_lower_bounds`, `pm.set_upper_bounds` | Transform in Python $\rightarrow$ `from_pharmpy` emits `held_parameter_request` sidecar $\rightarrow$ `mantra fit --held-parameters` |
 | **Structural model space screening** | `pharmpy.tools.run_modelsearch` | Use native **`mantra screen-models`** (compositional model-space evidence & Laplace/FIM diagnostics), or generate candidates with `pharmpy.modeling` and fit each with `mantra fit` |
 | **Covariate screening** | `pharmpy.tools.run_covsearch`, `run_scm` | Use native **`mantra screen-covariates`** (LRT, Wald, and Rao score tests on typed covariates) |
 | **Full Random Effects Model (FREM)** | `pharmpy.tools.run_frem` | Fit with native **`mantra frem`** (exact joint covariate density); optionally pass draws to `pharmpy.tools.frem.results.calculate_results_from_samples` |
@@ -123,9 +124,11 @@ subprocess.run(
    - All six `ParameterDomain` variants round-trip losslessly: `"real"`, `"positive"`, `"nonnegative"`, `{"greater_than": {"lower": L}}`, `{"less_than": {"upper": U}}` (`issue #109`), and `{"bounded": {"lower": L, "upper": U}}`.
    - Companion `mantra.held-parameter-request/v1alpha1` documents (`issues #199, #209`) round-trip scalar `parameter` holds, `random_effect_group` holds, and `covariance_cell` holds via PharmPy `Parameter(fix=True)`.
    - **Refused on export/import:** `correlation_cell` holds (`issue #325`, because PharmPy parameterizes $\Omega$ by covariance cells rather than decoupled correlations), partial variance-joining fixed-covariance patterns that no MANTRA held target expresses, and undeclared target IDs.
-4. **Random Effects ($\Omega$):**
-   - Dense and block-diagonal (`structure.kind = "block_diagonal"`, `issue #34`) subject-level IIV blocks, including factor-declared covariances (`covariance_cholesky`, `issue #278`) whose smallest pivot share is at least `1e-8` of its row variance.
-   - **Refused on export/import:** Occasion-level (IOV) blocks (`issue #52`), `same` random-effect replicas, and nearly singular Cholesky factors whose pivots would be lost in covariance-cell form (`issue #278`).
+4. **Random Effects ($\Omega$ and $\Pi$):**
+   - Dense and block-diagonal (`structure.kind = "block_diagonal"`, `issue #34`) subject-level IIV blocks and occasion-level IOV blocks (`RandomEffectLevel::Occasion(OccasionRule)`, `issue #52`, `issue #172`), including factor-declared covariances (`covariance_cholesky`, `issue #278`) whose smallest pivot share is at least `1e-8` of its row variance.
+   - Bidirectional translation with `pharmpy.modeling.add_iov` (`disjoint`, `joint`, `explicit`, `same-as-iiv`) and `pharmpy.modeling.remove_iov`, emitting a machine-readable `occasion_binding` contract in the translation certificate (`mantra.data-binding/v1alpha2` `series_columns` fragment and `mantra.events/v1alpha5` `series` declaration).
+   - Occasion rules without a dataset column (`dose` triggers: every dose, `every_nth`, `administration_change`, `tag_change`; `series_occurrence`; `before_first_boundary` in `{"own_occasion", "join_first"}`; `missing_value = "as_level"`; or revisited `independent` series values) are rejected by default (`class: "unsupported"`), and lowered to a synthesized `OCC = 1..K_max` column (`class: "lossy"`, `lossy_approved: True`) only when the caller explicitly opts in (`allow_lossy_iov=True` / `--allow-lossy-iov`) with `events`.
+   - **Refused on export/import:** `Period`-level and `Group`-level random-effect blocks (`issue #81`), non-`SAME` per-occasion PharmPy IOV variances, `same` subject-level random-effect replicas, and nearly singular Cholesky factors whose pivots would be lost in covariance-cell form (`issue #278`).
 5. **Residual Error Models & Multi-Endpoint DVIDs:**
    - `additive_normal`, `proportional_normal`, `combined_normal`, and `log_normal` likelihoods on `"central_concentration"`, `"central_amount"`, or `{"compartment": {"id": ...}}` predictions, including multi-endpoint models mapped to `Y`, `Y_2`, ... with `DVID` (`issue #46`).
    - Variance-parameterized PharmPy RUV distributions (such as those emitted by `pharmpy.modeling.set_additive_error_model`) are converted to MANTRA's residual standard deviation scale ($\sigma = \sqrt{\sigma^2}$) with an `equivalent_rewrite` certificate entry.
@@ -177,7 +180,8 @@ The adapter exposes a dedicated CLI via `mantra-pharmpy` (supporting both positi
 ```bash
 # Export a MANTRA JSON model to a serialized PharmPy model file
 uv run --project adapters/pharmpy mantra-pharmpy export-model model.json -o model.mod \
-  [--held-request held.json] [--certificate export-cert.json]
+  [--held-request held.json] [--events events.json] [--data-binding binding.json] \
+  [--occasion-levels 1,2,3] [--allow-lossy-iov] [--certificate export-cert.json]
 
 # Import a PharmPy model file into a MANTRA JSON model package
 uv run --project adapters/pharmpy mantra-pharmpy import-model model.mod -o model.json \
@@ -185,7 +189,8 @@ uv run --project adapters/pharmpy mantra-pharmpy import-model model.mod -o model
 
 # Export a self-contained commutability envelope with real model object evidence
 uv run --project adapters/pharmpy mantra-pharmpy export-envelope model.json -o envelope.json \
-  [--held-request held.json]
+  [--held-request held.json] [--events events.json] [--data-binding binding.json] \
+  [--occasion-levels 1,2,3] [--allow-lossy-iov]
 
 # Extract and validate MANTRA package from an envelope
 uv run --project adapters/pharmpy mantra-pharmpy import-envelope envelope.json -o model.json \

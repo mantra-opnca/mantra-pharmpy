@@ -12,6 +12,7 @@ from pharmpy.model import Infusion, JointNormalDistribution, Model, NormalDistri
 
 from . import units
 from .expr import KnownSymbols, mantra_ast_to_sympy, sympy_to_mantra_ast
+from .iov import reconstruct_iov_from_pharmpy, strip_zeroed_iov_piecewise
 from .ir import (
     ComponentIR,
     EndpointIR,
@@ -556,21 +557,6 @@ def from_pharmpy(
     symbol_types: dict[str, Any] = {}
     omega_names: dict[tuple[str, str, str], str | None] = {}
 
-    # 0. Inter-occasion variability is not translated. PharmPy encodes IOV as dataset-column
-    # (OCC) Piecewise selections; MANTRA occasions are event-triggered, so reject explicitly
-    # rather than failing incidentally or reading IOV etas as IIV.
-    if hasattr(model, "random_variables") and model.random_variables.iov:
-        certificate_entries.append(
-            {
-                "construct": "random_variables.iov",
-                "class": "unsupported",
-                "explanation": "inter-occasion variability (IOV) random variables are not translated",
-            }
-        )
-        raise ValueError(
-            "unsupported inter-occasion variability: " + ", ".join(model.random_variables.iov.names)
-        )
-
     # 1. Random variables (IIV)
     re_blocks: list[RandomEffectBlockIR] = []
     iiv_param_names: set[str] = set()
@@ -737,6 +723,24 @@ def from_pharmpy(
                     after_ode_statements.append(s)
                 else:
                     before_ode_statements.append(s)
+
+    # Fold any zeroed-out `Piecewise((0, Eq(OCC, c_k)), ...)` helpers left behind by `pm.remove_iov`
+    # and reconstruct occasion-level (IOV) random-effect blocks when `model.random_variables.iov`
+    # is present (issue #172).
+    before_ode_statements, _ = strip_zeroed_iov_piecewise(before_ode_statements)
+    iov_recon = reconstruct_iov_from_pharmpy(
+        model=model,
+        before_ode_statements=before_ode_statements,
+        mantra_meta=mantra_meta,
+        certificate_entries=certificate_entries,
+        source_map=source_map,
+    )
+    if iov_recon is not None:
+        re_blocks.append(iov_recon["block"])
+        iiv_param_names |= iov_recon["iov_param_names"]
+        omega_names.update(iov_recon["omega_names"])
+        symbol_types.update(iov_recon["symbol_types"])
+        before_ode_statements = iov_recon["before_ode_statements"]
 
     dependent_assignments: dict[str, Any] = {}
     ipred_assignments: dict[str, Any] = {}
@@ -1007,7 +1011,7 @@ def from_pharmpy(
 
     held_request = held_parameter_request_from_ir(mantra_ir)
 
-    certificate = {
+    certificate: dict[str, Any] = {
         "adapter": "mantra-pharmpy",
         "adapter_version": "0.2.0",
         "accepted": all(
@@ -1015,10 +1019,13 @@ def from_pharmpy(
             or entry["class"] in units.ACCEPTED_UNIT_CLASSES
             for entry in certificate_entries
         ),
+        "lossy_approved": False,
         "entries": certificate_entries,
         "source_map": source_map,
         "held_parameter_request": held_request,
     }
+    if iov_recon is not None:
+        certificate["occasion_binding"] = iov_recon["occasion_binding"]
 
     return package, certificate
 

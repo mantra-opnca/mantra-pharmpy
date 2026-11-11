@@ -31,6 +31,7 @@ from pharmpy.model import (
 
 from .expr import mantra_ast_to_sympy
 from . import units
+from .iov import export_iov_block
 from .ir import MantraModelIR, load_mantra_ir, smallest_pivot_share
 
 # The smallest share of its own variance a pivot of a declared covariance factor may have for the
@@ -59,6 +60,10 @@ def _is_log_normal_expr(expr_node: dict[str, Any]) -> bool:
 def to_pharmpy(
     model_or_package: dict[str, Any] | MantraModelIR,
     held_request: dict[str, Any] | None = None,
+    events: dict[str, Any] | None = None,
+    data_binding: dict[str, Any] | None = None,
+    occasion_levels: list[str | int] | None = None,
+    allow_lossy_iov: bool = False,
 ) -> tuple[Model, dict[str, Any]]:
     """Convert a MANTRA model package or MantraModelIR into a PharmPy Model object.
 
@@ -66,6 +71,14 @@ def to_pharmpy(
     (issue #199), applied only when `model_or_package` is a raw package (a caller supplying an
     already-built `MantraModelIR` is responsible for its own `ParameterIR.fix` values) — see
     `load_mantra_ir`'s own doc comment for why this can't instead be a field on the package itself.
+
+    For models with an occasion-level (`RandomEffectLevel::Occasion`) block (issue #172),
+    `events` (`mantra.events/v1alpha5`), `data_binding` (`mantra.data-binding/v1alpha2`), or
+    `occasion_levels` supplies the dataset occasion category levels needed for PharmPy's
+    `Piecewise` IOV AST; `allow_lossy_iov=True` opts into lowering non-column occasion rules
+    (dose triggers, `series_occurrence`, pre-boundary policies, revisited `independent` series)
+    against `events` into a synthesized `OCC = 1..K_max` column (`class: "lossy"`,
+    `lossy_approved: True`).
 
     Returns:
         (pharmpy_model, translation_certificate)
@@ -122,18 +135,44 @@ def to_pharmpy(
                 }
             )
 
-    # 2. Random Effects (IIV)
+    # 2. Random Effects (IIV and IOV)
     rv_distributions = []
+    iov_export: dict[str, Any] | None = None
+    ext_occasion_binding = (
+        ir.extensions.get("occasion_binding") if isinstance(ir.extensions, dict) else None
+    )
     for re_block in ir.random_effects:
         if re_block.level not in (None, "subject"):
-            certificate_entries.append(
-                {
-                    "construct": f"random_effects.{re_block.id}.level",
-                    "class": "unsupported",
-                    "explanation": "occasion-level (IOV) random-effect blocks are not translated to PharmPy",
-                }
+            if (
+                iov_export is not None
+                and isinstance(re_block.level, dict)
+                and "occasion" in re_block.level
+            ):
+                certificate_entries.append(
+                    {
+                        "construct": f"random_effects.{re_block.id}.level.occasion",
+                        "class": "unsupported",
+                        "explanation": "at most one occasion-level random-effect block is supported",
+                    }
+                )
+                raise ValueError("at most one occasion-level random-effect block is supported")
+            iov_export = export_iov_block(
+                re_block=re_block,
+                individual_parameters=ir.individual_parameters,
+                events=events,
+                data_binding=data_binding,
+                occasion_levels=occasion_levels,
+                allow_lossy_iov=allow_lossy_iov,
+                mantra_meta_iov=ext_occasion_binding,
+                certificate_entries=certificate_entries,
             )
-            raise ValueError(f"unsupported random-effect level for block {re_block.id}: {re_block.level}")
+            param_objects.extend(iov_export["parameters"])
+            rv_distributions.extend(iov_export["rv_distributions"])
+            omega_names.update(iov_export["omega_names"])
+            for eff in re_block.effects:
+                symbol_types[eff] = "random_effect"
+                source_map["random_effects"][eff] = eff
+            continue
         effects = re_block.effects
         cov = re_block.covariance
         n_effects = len(effects)
@@ -276,6 +315,13 @@ def to_pharmpy(
 
     # 3. Individual Parameters
     statements_list = []
+    iov_subs: dict[sympy.Symbol, sympy.Symbol] = {}
+    if iov_export is not None:
+        statements_list.extend(iov_export["before_ode_statements"])
+        iov_subs = {
+            sympy.Symbol(eff): sympy.Symbol(helper)
+            for eff, helper in iov_export["effect_helper_symbols"].items()
+        }
     for ip in ir.individual_parameters:
         symbol_types[ip.id] = "individual"
         source_map["individual_parameters"][ip.id] = ip.id
@@ -290,6 +336,8 @@ def to_pharmpy(
             }
         )
         s_expr = mantra_ast_to_sympy(ip.expression, omega_names)
+        if iov_subs:
+            s_expr = s_expr.subs(iov_subs)
         statements_list.append(Assignment.create(sympy.Symbol(ip.id), s_expr))
 
     # 4. Structural Components
@@ -696,6 +744,8 @@ def to_pharmpy(
             state_func = sympy.Function(f"A_{c_name}")(t)
             names[Expr(state_func)] = c_name
             rhs_sym = mantra_ast_to_sympy(deriv_ast, omega_names)
+            if iov_subs:
+                rhs_sym = rhs_sym.subs(iov_subs)
             rhs_mapped = rhs_sym.subs({sympy.Symbol(c): sympy.Function(f"A_{c}")(t) for c in compartments})
             eq = sympy.Eq(sympy.Derivative(state_func, t), rhs_mapped)
             eqs.append(eq)
@@ -960,12 +1010,23 @@ def to_pharmpy(
         di_col_dict["RATE"] = "rate"
     if multi_endpoint:
         di_col_dict["DVID"] = "dvid"
-    di = DataInfo.create(
-        [
-            ColumnInfo.create(key, DataVariable.create(key, type=value))
-            for key, value in di_col_dict.items()
-        ]
-    )
+    di_cols = [
+        ColumnInfo.create(key, DataVariable.create(key, type=value))
+        for key, value in di_col_dict.items()
+    ]
+    if iov_export is not None and iov_export["column"] not in di_col_dict:
+        di_cols.append(
+            ColumnInfo.create(
+                iov_export["column"],
+                DataVariable.create(
+                    iov_export["column"],
+                    type="unknown",
+                    scale="nominal",
+                    properties={"categories": iov_export["categories"]},
+                ),
+            )
+        )
+    di = DataInfo.create(di_cols)
 
     import json
     mantra_meta = {
@@ -985,7 +1046,9 @@ def to_pharmpy(
                 "covariance_declared": r.covariance_declared,
             }
             for r in ir.random_effects
+            if r.level in (None, "subject")
         ],
+        **({"iov": iov_export["meta_iov"]} if iov_export is not None else {}),
         "components": [{"kind": c.kind, "id": c.id, "properties": c.properties} for c in ir.components],
         "endpoints": [
             {
@@ -1033,15 +1096,23 @@ def to_pharmpy(
         **({"dependent_variables": dependent_variables} if multi_endpoint else {}),
     )
 
-    certificate = {
+    lossy_approved = bool(iov_export is not None and iov_export.get("lossy_approved"))
+    accepted_classes = {"exact", "equivalent_rewrite"} | set(units.ACCEPTED_UNIT_CLASSES)
+    if lossy_approved:
+        accepted_classes.add("lossy")
+
+    certificate: dict[str, Any] = {
         "adapter": "mantra-pharmpy",
         "adapter_version": "0.2.0",
         "accepted": all(
-            entry["class"] in ("exact", "equivalent_rewrite") or entry["class"] in units.ACCEPTED_UNIT_CLASSES
+            entry["class"] in accepted_classes
             for entry in certificate_entries
         ),
+        "lossy_approved": lossy_approved,
         "entries": certificate_entries,
         "source_map": source_map,
     }
+    if iov_export is not None:
+        certificate["occasion_binding"] = iov_export["occasion_binding"]
 
     return model, certificate

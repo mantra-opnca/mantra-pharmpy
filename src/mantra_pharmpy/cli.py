@@ -33,6 +33,46 @@ def _parse_times(raw_times: list[str] | None) -> list[float]:
     return parsed
 
 
+def _parse_occasion_levels(raw_levels: list[str] | None) -> list[str] | None:
+    if not raw_levels:
+        return None
+    parsed: list[str] = []
+    for token in raw_levels:
+        for part in token.split(","):
+            part = part.strip()
+            if part:
+                parsed.append(part)
+    return parsed or None
+
+
+def _add_iov_export_args(subparser: argparse.ArgumentParser) -> None:
+    subparser.add_argument(
+        "--events",
+        type=Path,
+        default=None,
+        help="Optional companion mantra.events/v1alpha5 document for occasion-level (IOV) export (issue #172)",
+    )
+    subparser.add_argument(
+        "--data-binding",
+        type=Path,
+        default=None,
+        help="Optional companion mantra.data-binding/v1alpha2 document for occasion-level (IOV) export (issue #172)",
+    )
+    subparser.add_argument(
+        "--occasion-levels",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Optional space- or comma-separated occasion category levels (e.g. 1,2,3) for IOV export",
+    )
+    subparser.add_argument(
+        "--allow-lossy-iov",
+        action="store_true",
+        default=False,
+        help="Opt into lossy lowering of non-column occasion rules against --events into synthesized OCC = 1..K_max",
+    )
+
+
 def _write_pharmpy_model(model: Any, output_path: Path) -> None:
     """Serialize a PharmPy Model to `output_path`, preserving `name` and `description`."""
     payload = model.to_dict()
@@ -74,6 +114,7 @@ def main() -> None:
         default=None,
         help="Optional companion mantra.held-parameter-request/v1alpha1 document (issue #199)",
     )
+    _add_iov_export_args(export_env)
 
     # import-envelope
     import_env = subparsers.add_parser("import-envelope")
@@ -96,6 +137,7 @@ def main() -> None:
         help="Optional companion mantra.held-parameter-request/v1alpha1 document (issue #199): "
         "held scalar parameters and covariance targets are mapped to PharmPy Parameter(fix=True)",
     )
+    _add_iov_export_args(export_mod)
 
     # import-model
     import_mod = subparsers.add_parser("import-model")
@@ -139,8 +181,26 @@ def main() -> None:
         held_request = (
             json.loads(args.held_request.read_text()) if args.held_request else None
         )
+        events = json.loads(args.events.read_text()) if args.events else None
+        data_binding = (
+            json.loads(args.data_binding.read_text()) if args.data_binding else None
+        )
+        occasion_levels = _parse_occasion_levels(args.occasion_levels)
         out_path.write_bytes(
-            (json.dumps(export_envelope(package, held_request=held_request), indent=2) + "\n").encode()
+            (
+                json.dumps(
+                    export_envelope(
+                        package,
+                        held_request=held_request,
+                        events=events,
+                        data_binding=data_binding,
+                        occasion_levels=occasion_levels,
+                        allow_lossy_iov=args.allow_lossy_iov,
+                    ),
+                    indent=2,
+                )
+                + "\n"
+            ).encode()
         )
 
     elif args.command == "import-envelope":
@@ -158,7 +218,19 @@ def main() -> None:
         held_request = (
             json.loads(args.held_request.read_text()) if args.held_request else None
         )
-        model, cert = to_pharmpy(package, held_request=held_request)
+        events = json.loads(args.events.read_text()) if args.events else None
+        data_binding = (
+            json.loads(args.data_binding.read_text()) if args.data_binding else None
+        )
+        occasion_levels = _parse_occasion_levels(args.occasion_levels)
+        model, cert = to_pharmpy(
+            package,
+            held_request=held_request,
+            events=events,
+            data_binding=data_binding,
+            occasion_levels=occasion_levels,
+            allow_lossy_iov=args.allow_lossy_iov,
+        )
         _write_pharmpy_model(model, out_path)
         if args.certificate:
             args.certificate.write_bytes((json.dumps(cert, indent=2) + "\n").encode())

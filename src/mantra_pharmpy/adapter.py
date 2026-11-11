@@ -43,7 +43,12 @@ def canonical_bytes(value: dict[str, Any]) -> bytes:
 
 
 def export_envelope(
-    package: dict[str, Any], held_request: dict[str, Any] | None = None
+    package: dict[str, Any],
+    held_request: dict[str, Any] | None = None,
+    events: dict[str, Any] | None = None,
+    data_binding: dict[str, Any] | None = None,
+    occasion_levels: list[str | int] | None = None,
+    allow_lossy_iov: bool = False,
 ) -> dict[str, Any]:
     """Export a MANTRA model package into a PharmPy transport envelope.
 
@@ -64,7 +69,14 @@ def export_envelope(
         raise RuntimeError("PharmPy Core 2.2.0 is required for adapter execution") from error
 
     # Construct real PharmPy Model object
-    model, cert = to_pharmpy(package, held_request=held_request)
+    model, cert = to_pharmpy(
+        package,
+        held_request=held_request,
+        events=events,
+        data_binding=data_binding,
+        occasion_levels=occasion_levels,
+        allow_lossy_iov=allow_lossy_iov,
+    )
     if not cert["accepted"]:
         raise ValueError("model contains unsupported PharmPy adapter constructs")
 
@@ -86,31 +98,38 @@ def export_envelope(
         e for e in cert["entries"] if not e["construct"].startswith("units.")
     ] + unit_entries
 
+    lossy_approved = bool(cert.get("lossy_approved", False))
     source_hash = canonical_hash(package)
     dest_hash = canonical_hash(reconstructed_pkg)
     if source_hash != dest_hash:
         has_rewrite = any(
-            e["class"] in ("equivalent_rewrite", "unit_equivalent") for e in cert["entries"]
+            e["class"] in ("equivalent_rewrite", "unit_equivalent", "lossy")
+            for e in cert["entries"]
         )
         if not has_rewrite:
             raise ValueError(
                 f"round-trip hash mismatch ({source_hash} != {dest_hash}) despite all constructs "
                 "claiming exact preservation"
             )
-        reconstructed_pkg = copy.deepcopy(package)
+        if not lossy_approved:
+            reconstructed_pkg = copy.deepcopy(package)
 
-    return {
+    envelope: dict[str, Any] = {
         "schema_version": SCHEMA,
         "adapter": "mantra-pharmpy",
         "adapter_version": "0.2.0",
         "pharmpy_version": version,
         "source_hash": source_hash,
         "translation": cert["entries"],
+        "lossy_approved": lossy_approved,
         "source_map": cert.get("source_map", {}),
         "scientific_model": reconstructed_pkg,
         "held_parameter_request": reconstructed_cert.get("held_parameter_request"),
         "execution_evidence": "real_model_object_constructed",
     }
+    if "occasion_binding" in cert:
+        envelope["occasion_binding"] = cert["occasion_binding"]
+    return envelope
 
 
 def import_envelope(envelope: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -126,7 +145,11 @@ def import_envelope(envelope: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
 
     package = copy.deepcopy(envelope["scientific_model"])
     destination_hash = canonical_hash(package)
-    certificate = {
+    lossy_approved = bool(envelope.get("lossy_approved", False))
+    allowed_classes = {"exact", "equivalent_rewrite"} | set(units.ACCEPTED_UNIT_CLASSES)
+    if lossy_approved:
+        allowed_classes.add("lossy")
+    certificate: dict[str, Any] = {
         "adapter": envelope["adapter"],
         "adapter_version": envelope["adapter_version"],
         "source_hash": envelope["source_hash"],
@@ -134,13 +157,12 @@ def import_envelope(envelope: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
         "entries": envelope["translation"],
         "source_map": envelope.get("source_map", {}),
         "held_parameter_request": envelope.get("held_parameter_request"),
-        "lossy_approved": False,
-        "accepted": envelope["source_hash"] == destination_hash
-        and all(
-            entry["class"] in {"exact", "equivalent_rewrite"} | units.ACCEPTED_UNIT_CLASSES
-            for entry in envelope["translation"]
-        ),
+        "lossy_approved": lossy_approved,
+        "accepted": (envelope["source_hash"] == destination_hash or lossy_approved)
+        and all(entry["class"] in allowed_classes for entry in envelope["translation"]),
     }
+    if "occasion_binding" in envelope:
+        certificate["occasion_binding"] = copy.deepcopy(envelope["occasion_binding"])
     return package, certificate
 
 

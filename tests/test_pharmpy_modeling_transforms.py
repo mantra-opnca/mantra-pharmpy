@@ -508,3 +508,90 @@ def test_transformed_pharmpy_model_evaluates_in_mantra_cli(tmp_path):
     )
     evaluation = json.loads(res.stdout)
     assert math.isfinite(evaluation["objective"])
+
+
+def test_pharmpy_add_iov_and_remove_iov_modes():
+    """Issue #172: `pm.add_iov` across `disjoint`, `joint`, `explicit`, and `same-as-iiv` modes,
+    followed by `pm.remove_iov` (partial and full), translates cleanly into MANTRA packages."""
+    import pandas as pd
+
+    root = _root()
+    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    base_model, _ = to_pharmpy(oral_pkg)
+    dataset = pd.DataFrame(
+        {
+            "ID": [1, 1, 1, 1, 1, 1],
+            "TIME": [0.0, 1.0, 24.0, 25.0, 48.0, 49.0],
+            "AMT": [100.0, 0.0, 100.0, 0.0, 100.0, 0.0],
+            "DV": [0.0, 2.5, 0.0, 2.4, 0.0, 2.6],
+            "OCC": [1, 1, 2, 2, 3, 3],
+            "EVID": [1, 0, 1, 0, 1, 0],
+            "MDV": [1, 0, 1, 0, 1, 0],
+        }
+    )
+    m_with_ds = base_model.replace(dataset=dataset)
+
+    # 1. disjoint mode on ETA_CL and ETA_V -> zero cross-covariance held via covariance_cell (issues #34, #325)
+    m_disjoint = pm.add_iov(m_with_ds, "OCC", ["ETA_CL", "ETA_V"], distribution="disjoint")
+    pkg_disjoint, cert_disjoint = from_pharmpy(m_disjoint)
+    assert cert_disjoint["accepted"] is True
+    iov_block = pkg_disjoint["scientific_model"]["random_effects"][1]
+    assert iov_block["effects"] == ["KAPPA_CL", "KAPPA_V"]
+    assert "structure" not in iov_block
+    assert iov_block["covariance"][0][1] == 0.0
+    assert cert_disjoint["held_parameter_request"] == {
+        "schema_version": "mantra.held-parameter-request/v1alpha1",
+        "held": [{"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_CL", "KAPPA_V"]}],
+    }
+    assert cert_disjoint["occasion_binding"]["categories"] == ["1", "2", "3"]
+
+    # Partial remove_iov: remove ETA_IOV_1_1 (KAPPA_CL) while keeping KAPPA_V
+    m_partial = pm.remove_iov(m_disjoint, to_remove=["ETA_IOV_1_1"])
+    pkg_partial, cert_partial = from_pharmpy(m_partial)
+    assert cert_partial["accepted"] is True
+    assert len(pkg_partial["scientific_model"]["random_effects"]) == 2
+    assert pkg_partial["scientific_model"]["random_effects"][1]["effects"] == ["KAPPA_V"]
+
+    # Full remove_iov: restores the original IIV-only model package!
+    m_removed = pm.remove_iov(m_disjoint)
+    pkg_removed, cert_removed = from_pharmpy(m_removed)
+    assert cert_removed["accepted"] is True
+    assert len(pkg_removed["scientific_model"]["random_effects"]) == 1
+    assert canonical_hash(pkg_removed) == canonical_hash(oral_pkg)
+
+    # 2. joint mode on ETA_CL and ETA_V -> single dense 2x2 IOV block
+    m_joint = pm.add_iov(m_with_ds, "OCC", ["ETA_CL", "ETA_V"], distribution="joint")
+    pkg_joint, cert_joint = from_pharmpy(m_joint)
+    assert cert_joint["accepted"] is True
+    iov_joint = pkg_joint["scientific_model"]["random_effects"][1]
+    assert iov_joint["effects"] == ["KAPPA_CL", "KAPPA_V"]
+    assert "structure" not in iov_joint
+    assert cert_joint["held_parameter_request"] is None
+    assert len(iov_joint["covariance"]) == 2 and len(iov_joint["covariance"][0]) == 2
+
+    # 3. explicit mode: [["ETA_CL", "ETA_V"], ["ETA_KA"]]
+    m_explicit = pm.add_iov(
+        m_with_ds,
+        "OCC",
+        [["ETA_CL", "ETA_V"], ["ETA_KA"]],
+        distribution="explicit",
+    )
+    pkg_explicit, cert_explicit = from_pharmpy(m_explicit)
+    assert cert_explicit["accepted"] is True
+    iov_explicit = pkg_explicit["scientific_model"]["random_effects"][1]
+    assert iov_explicit["effects"] == ["KAPPA_CL", "KAPPA_V", "KAPPA_KA"]
+    assert "structure" not in iov_explicit
+    assert cert_explicit["held_parameter_request"] == {
+        "schema_version": "mantra.held-parameter-request/v1alpha1",
+        "held": [
+            {"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_CL", "KAPPA_KA"]},
+            {"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_V", "KAPPA_KA"]},
+        ],
+    }
+
+    # 4. same-as-iiv mode
+    m_same_iiv = pm.add_iov(m_with_ds, "OCC", distribution="same-as-iiv")
+    pkg_same_iiv, cert_same_iiv = from_pharmpy(m_same_iiv)
+    assert cert_same_iiv["accepted"] is True
+    iov_same = pkg_same_iiv["scientific_model"]["random_effects"][1]
+    assert iov_same["effects"] == ["KAPPA_CL", "KAPPA_V", "KAPPA_KA"]
