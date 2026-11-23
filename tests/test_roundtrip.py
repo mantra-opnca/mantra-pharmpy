@@ -637,6 +637,17 @@ def test_linear_algebra_node_is_an_explicit_unsupported_in_the_adapter():
         to_pharmpy(package)
 
 
+def test_a_network_is_refused_by_name_in_the_adapter():
+    # Issue #56: a declared network and a call of one are refused by name, never dropped.
+    root = Path(__file__).parents[3]
+    package = json.loads((root / "fixtures" / "neural_covariate.model.json").read_text())
+    with pytest.raises(ValueError, match="unsupported scientific-model field.*networks"):
+        to_pharmpy(package)
+    del package["scientific_model"]["networks"]
+    with pytest.raises(ValueError, match="unsupported MANTRA expression operator: network"):
+        to_pharmpy(package)
+
+
 def test_rfc8785_shared_golden_vector():
     root = Path(__file__).parents[3]
     vector = json.loads((root / "fixtures" / "canonical-json.golden.json").read_text())
