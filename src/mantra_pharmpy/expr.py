@@ -135,7 +135,7 @@ class KnownSymbols(dict):
             raise UnknownSymbolError(
                 f"symbol {key} is not a parameter, random effect, individual parameter, state or "
                 "the event time of the model, so it cannot be translated; a data item other than "
-                "the time is not read by the import (issue #303)"
+                "the time is read only when the caller declares it as a covariate (issue #303)"
             )
         return super().get(key)
 
@@ -241,4 +241,63 @@ def sympy_to_mantra_ast(expr: Any, symbol_types: dict[str, str] | None = None) -
         return {"op": "acosh", "arg": sympy_to_mantra_ast(expr.args[0], symbol_types)}
     elif isinstance(expr, sympy.atanh):
         return {"op": "atanh", "arg": sympy_to_mantra_ast(expr.args[0], symbol_types)}
+    elif isinstance(expr, sympy.Piecewise):
+        return _piecewise_to_select(expr, symbol_types)
+    elif expr.is_number and expr.is_real:
+        return {"op": "constant", "value": float(expr)}
     raise ValueError(f"unsupported SymPy expression for MANTRA AST: {type(expr)} ({expr})")
+
+
+# The leaves a `select` may compare: data, never a parameter or a random effect (`docs/model-ir.md`),
+# since a branch taken on an estimate has no derivative at the switch.
+_DATA_OPS = {"constant", "covariate", "time", "add", "subtract", "multiply", "divide", "negate"}
+
+
+def _reads_only_data(node: Any) -> bool:
+    if isinstance(node, dict):
+        return node.get("op") in _DATA_OPS and all(
+            _reads_only_data(value) for value in node.values() if isinstance(value, (dict, list))
+        ) if "op" in node else True
+    if isinstance(node, list):
+        return all(_reads_only_data(value) for value in node)
+    return True
+
+
+def _piecewise_to_select(expr: sympy.Piecewise, symbol_types: Any) -> dict[str, Any]:
+    """A `Piecewise` whose conditions compare data, as nested `select` nodes."""
+    if expr.args[-1][1] != sympy.true:
+        raise ValueError(f"{expr} has no value outside its conditions, and none is assumed")
+    result = sympy_to_mantra_ast(expr.args[-1][0], symbol_types)
+    for value, condition in reversed(expr.args[:-1]):
+        result = _select(condition, sympy_to_mantra_ast(value, symbol_types), result, symbol_types)
+    return result
+
+
+def _select(condition: Any, then: Any, otherwise: Any, symbol_types: Any) -> dict[str, Any]:
+    if isinstance(condition, sympy.And):
+        for part in condition.args:
+            then = _select(part, then, otherwise, symbol_types)
+        return then
+    if isinstance(condition, sympy.Or):
+        for part in condition.args:
+            otherwise = _select(part, then, otherwise, symbol_types)
+        return otherwise
+    if isinstance(condition, sympy.Not):
+        return _select(condition.args[0], otherwise, then, symbol_types)
+    if isinstance(condition, sympy.Ne):
+        return _select(sympy.Eq(*condition.args, evaluate=False), otherwise, then, symbol_types)
+    comparisons = {
+        sympy.Eq: ("eq", 0, 1), sympy.StrictGreaterThan: ("gt", 0, 1), sympy.GreaterThan: ("ge", 0, 1),
+        sympy.StrictLessThan: ("gt", 1, 0), sympy.LessThan: ("ge", 1, 0),
+    }
+    if type(condition) not in comparisons:
+        raise ValueError(f"unsupported condition {condition}")
+    cmp, left, right = comparisons[type(condition)]
+    sides = [sympy_to_mantra_ast(side, symbol_types) for side in condition.args]
+    if not all(_reads_only_data(side) for side in sides):
+        raise ValueError(
+            f"the condition {condition} depends on a parameter, a random effect or a state; a MANTRA "
+            "expression branches on data only"
+        )
+    return {"op": "select", "cmp": cmp, "lhs": sides[left], "rhs": sides[right],
+            "then": then, "otherwise": otherwise}

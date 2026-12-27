@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from .adapter import (
     import_envelope,
     to_pharmpy,
 )
+from .errors import TranslationRefused
 
 
 def _resolve_output(positional: Path | None, flag: Path | None, flag_name: str = "output") -> Path:
@@ -99,7 +101,48 @@ def _read_pharmpy_model(model_path: Path) -> Any:
     return pm.read_model(model_path)
 
 
-def main() -> None:
+def _write_json(path: Path, document: Any) -> None:
+    path.write_bytes((json.dumps(document, indent=2) + "\n").encode())
+
+
+def _import_model(args: argparse.Namespace) -> int:
+    """Write a package only when its certificate says `verified`, and the certificate always."""
+    out_path = _resolve_output(args.output, args.output_flag)
+
+    def option(path: Path | None) -> Any:
+        return json.loads(path.read_text()) if path else None
+
+    package = None
+    try:
+        package, certificate = from_pharmpy(
+            _read_pharmpy_model(args.model),
+            unit_overrides=option(args.units),
+            covariates=option(args.covariates),
+            administration_ids=option(args.administration_ids),
+        )
+        problem = "; ".join(
+            f"{entry['construct']}: {entry['explanation']}"
+            for entry in certificate["entries"]
+            if entry["class"] in ("unsupported", "lossy")
+        ) or certificate["verification"].get("compile_note", "")
+    except TranslationRefused as refused:
+        certificate, problem = refused.certificate, str(refused)
+    if args.certificate:
+        _write_json(args.certificate, certificate)
+    if certificate["status"] == "verified":
+        _write_json(out_path, package)
+        held_request = certificate.get("held_parameter_request")
+        if held_request is not None:
+            _write_json(args.held_request_output or out_path.with_suffix(".held-request.json"), held_request)
+        return 0
+    print(f"error: {certificate['status']}: {problem}", file=sys.stderr)
+    if certificate["status"] == "incomplete" and args.draft_output:
+        _write_json(args.draft_output, package)
+        print(f"wrote the unverified draft {args.draft_output}", file=sys.stderr)
+    return 1
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(prog="mantra-pharmpy")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -150,6 +193,25 @@ def main() -> None:
         type=Path,
         default=None,
         help="Optional JSON mapping of parameter/individual-parameter/endpoint IDs to UCUM unit strings",
+    )
+    import_mod.add_argument(
+        "--covariates",
+        type=Path,
+        default=None,
+        help='JSON declaring each data column the model reads, e.g. {"WGT": {"kind": "time_varying", '
+        '"unit": "kg", "imputation": "step_backward"}}',
+    )
+    import_mod.add_argument(
+        "--administration-ids",
+        type=Path,
+        default=None,
+        help='JSON giving a dosed compartment its ADMID where the doses share one, e.g. {"DEPOT": 1, "CENTRAL": 2}',
+    )
+    import_mod.add_argument(
+        "--draft-output",
+        type=Path,
+        default=None,
+        help="Write the package here when the import is incomplete (a missing unit); it is not a verified model",
     )
     import_mod.add_argument(
         "--held-request-output",
@@ -236,19 +298,7 @@ def main() -> None:
             args.certificate.write_bytes((json.dumps(cert, indent=2) + "\n").encode())
 
     elif args.command == "import-model":
-        out_path = _resolve_output(args.output, args.output_flag)
-        model = _read_pharmpy_model(args.model)
-        unit_overrides = json.loads(args.units.read_text()) if args.units else None
-        package, cert = from_pharmpy(model, unit_overrides=unit_overrides)
-        out_path.write_bytes((json.dumps(package, indent=2) + "\n").encode())
-        if args.certificate:
-            args.certificate.write_bytes((json.dumps(cert, indent=2) + "\n").encode())
-        held_request = cert.get("held_parameter_request")
-        if held_request is not None:
-            held_output = args.held_request_output or out_path.with_suffix(
-                ".held-request.json"
-            )
-            held_output.write_bytes((json.dumps(held_request, indent=2) + "\n").encode())
+        return _import_model(args)
 
     elif args.command == "fingerprint":
         package = json.loads(args.model.read_text())
@@ -256,7 +306,8 @@ def main() -> None:
         times = _parse_times(args.times)
         fp = compute_prediction_fingerprint(model, times=times, dose=args.dose, dvid=args.dvid)
         print(json.dumps(fp, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

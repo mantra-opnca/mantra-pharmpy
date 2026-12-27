@@ -28,6 +28,7 @@ from .ir import (
     load_mantra_ir,
 )
 from .to_pharmpy import to_pharmpy
+from .version import ADAPTER_VERSION
 
 SCHEMA = "mantra.pharmpy-envelope/v1alpha1"
 
@@ -117,7 +118,7 @@ def export_envelope(
     envelope: dict[str, Any] = {
         "schema_version": SCHEMA,
         "adapter": "mantra-pharmpy",
-        "adapter_version": "0.2.0",
+        "adapter_version": ADAPTER_VERSION,
         "pharmpy_version": version,
         "source_hash": source_hash,
         "translation": cert["entries"],

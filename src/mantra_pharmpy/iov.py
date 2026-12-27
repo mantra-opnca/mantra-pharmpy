@@ -36,6 +36,7 @@ from pharmpy.model import (
 from .ir import (
     RandomEffectBlockIR,
     covariance_from_lower,
+    same_covariance,
     smallest_pivot_share,
 )
 
@@ -1175,6 +1176,52 @@ def strip_zeroed_iov_piecewise(
     return cleaned, {**zero_subs, **alias_subs}
 
 
+def fold_occasion_indicators(statements: list[Any], iov_etas: set[str]) -> list[Any]:
+    """`KPCL = ETA4*VIS3 + ETA5*VIS8`, with `VIS3` one where `VISI` is 3 and zero elsewhere (the
+    usual NONMEM coding), rewritten as the selector `Piecewise((ETA4, Eq(VISI, 3)), (ETA5, Eq(VISI, 8)))`
+    that `reconstruct_iov_from_pharmpy` reads. Any other shape is left as it is.
+
+    The two differ only at a level no indicator names, where the source's effect is zero and MANTRA's
+    data binding refuses the unlisted level.
+    """
+    from .accounting import single_assignments, to_sympy
+
+    pairs = [(to_sympy(s.symbol), to_sympy(s.expression)) for s in statements]
+    folded = single_assignments(pairs)
+    indicators: dict[sympy.Expr, sympy.Expr] = {}
+    for symbol, expression in folded:
+        if (
+            isinstance(expression, sympy.Piecewise)
+            and len(expression.args) == 2
+            and expression.args[0][0] == 1
+            and expression.args[1] == (0, True)
+            and isinstance(expression.args[0][1], sympy.Eq)
+        ):
+            indicators[symbol] = expression.args[0][1]
+    if not indicators:
+        return statements
+    changed = False
+    result = []
+    for symbol, expression in folded:
+        reads = {s for s in expression.free_symbols if s.name in iov_etas}
+        if reads and isinstance(expression, sympy.Add):
+            branches = []
+            for term in expression.args:
+                eta = [f for f in term.args if f in reads] if isinstance(term, sympy.Mul) else []
+                flag = [f for f in term.args if f in indicators] if isinstance(term, sympy.Mul) else []
+                if len(eta) == len(flag) == 1 and len(term.args) == 2:
+                    branches.append((eta[0], indicators[flag[0]]))
+            if len(branches) == len(expression.args):
+                branches.sort(key=lambda b: sympy.default_sort_key(b[1]))
+                expression = sympy.Piecewise(*branches, evaluate=False)
+                changed = True
+        result.append((symbol, expression))
+    if not changed:
+        return statements
+    still_read = set().union(*(e.free_symbols for _, e in result))
+    return [Assignment.create(s, e) for s, e in result if s not in indicators or s in still_read]
+
+
 def reconstruct_iov_from_pharmpy(
     model: Model,
     before_ode_statements: list[Any],
@@ -1525,11 +1572,7 @@ def reconstruct_iov_from_pharmpy(
     cov_declared = True
     if factor is not None and structure is None and len(factor) == n_total:
         prod = covariance_from_lower(factor)
-        if all(
-            abs(prod[i][j] - full_cov[i][j]) <= 1e-14
-            for i in range(n_total)
-            for j in range(n_total)
-        ):
+        if same_covariance(prod, full_cov):
             cov_declared = bool(meta_iov.get("covariance_declared", False))
         else:
             factor = None
@@ -1571,4 +1614,6 @@ def reconstruct_iov_from_pharmpy(
         "symbol_types": symbol_types,
         "before_ode_statements": remaining_before_odes,
         "occasion_binding": occasion_binding,
+        # Which source random variables each effect stands for, one per occasion level.
+        "slices": {str(lhs_to_effect_sym[lhs]): list(etas) for etas, lhs in eta_tuple_to_lhs.items()},
     }

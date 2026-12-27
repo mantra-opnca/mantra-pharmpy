@@ -1,16 +1,17 @@
 import json
 import math
-import subprocess
 from pathlib import Path
 
 import pharmpy.modeling as pm
 import pytest
 
+from support import ROOT
+from support import mantra as run_mantra
 from mantra_pharmpy import canonical_hash, export_envelope, from_pharmpy, import_envelope, to_pharmpy
 
 
 def _root() -> Path:
-    return Path(__file__).resolve().parents[3]
+    return ROOT
 
 
 def _strip_component_and_endpoint_meta(model):
@@ -67,7 +68,7 @@ def test_michaelis_menten_and_zero_order_analytical_components_reconstruct_from_
     mm_pkg = json.loads(json.dumps(base))
     mm_pkg["scientific_model"]["parameters"] = [
         {"id": "VMAX", "value": 40.0, "unit": {"symbol": "mg/h"}, "domain": "positive", "role": "structural"},
-        {"id": "KM", "value": 2.0, "unit": {"symbol": "mg/L"}, "domain": "positive", "role": "structural"},
+        {"id": "KM", "value": 40.0, "unit": {"symbol": "mg"}, "domain": "positive", "role": "structural"},
         {"id": "V", "value": 20.0, "unit": {"symbol": "L"}, "domain": "positive", "role": "structural"},
         {"id": "SIGMA_ADD", "value": 0.05, "unit": {"symbol": "mg/L"}, "domain": "nonnegative", "role": "residual"},
     ]
@@ -86,14 +87,13 @@ def test_michaelis_menten_and_zero_order_analytical_components_reconstruct_from_
                 ],
             },
         },
-        {"id": "Km_i", "unit": {"symbol": "mg/L"}, "expression": {"op": "fixed", "id": "KM"}},
+        {"id": "Km_i", "unit": {"symbol": "mg"}, "expression": {"op": "fixed", "id": "KM"}},
         {"id": "V_i", "unit": {"symbol": "L"}, "expression": {"op": "fixed", "id": "V"}},
     ]
     mm_pkg["scientific_model"]["components"] = [
         {
             "kind": "one_compartment_michaelis_menten",
             "id": "PK",
-            "administration": "iv_bolus",
             "vmax": "Vmax_i",
             "km": "Km_i",
             "volume": "V_i",
@@ -142,8 +142,7 @@ def test_michaelis_menten_and_zero_order_analytical_components_reconstruct_from_
         {
             "kind": "one_compartment_zero_order_elimination",
             "id": "PK",
-            "administration": "infusion",
-            "rate": "K0_i",
+            "k0": "K0_i",
             "volume": "V_i",
         }
     ]
@@ -465,27 +464,18 @@ def test_unsupported_component_and_endpoint_constructs_are_refused():
         to_pharmpy(pkg_frac)
 
 
-def test_central_amount_prediction_round_trips():
+def test_central_amount_is_not_a_mantra_prediction_and_is_not_exported():
     root = _root()
     pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     pkg["scientific_model"]["endpoints"][0]["prediction"] = "central_amount"
-    model, cert = to_pharmpy(pkg)
-    assert cert["accepted"] is True
-    reconstructed, recon_cert = from_pharmpy(_strip_component_and_endpoint_meta(model))
-    assert recon_cert["accepted"] is True
-    assert reconstructed["scientific_model"]["endpoints"][0]["prediction"] == "central_amount"
+    with pytest.raises(ValueError, match="unsupported endpoint prediction"):
+        to_pharmpy(pkg)
 
 
 def test_transformed_pharmpy_model_evaluates_in_mantra_cli(tmp_path):
     """End-to-end verification that a model modified via `pharmpy.modeling` and translated back via
     `from_pharmpy` compiles and evaluates its `LaplaceContinuous` objective in `mantra`."""
     root = _root()
-    binary = root / "target" / "release" / "mantra"
-    if not binary.exists():
-        binary = root / "target" / "debug" / "mantra"
-    if not binary.exists():
-        pytest.skip("build the mantra CLI first")
-
     pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     events = root / "fixtures" / "one_compartment_oral.events.json"
 
@@ -500,12 +490,7 @@ def test_transformed_pharmpy_model_evaluates_in_mantra_cli(tmp_path):
     out_model = tmp_path / "transformed.model.json"
     out_model.write_bytes(json.dumps(rebuilt_pkg).encode())
 
-    res = subprocess.run(
-        [str(binary), "evaluate-population", str(out_model), str(events)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    res = run_mantra("evaluate-population", str(out_model), str(events))
     evaluation = json.loads(res.stdout)
     assert math.isfinite(evaluation["objective"])
 

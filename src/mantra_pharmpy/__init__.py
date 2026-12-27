@@ -14,6 +14,8 @@ from .adapter import (
     MantraModelIR,
     to_pharmpy,
 )
+from .errors import TranslationRefused
+from .version import ADAPTER_VERSION as __version__
 
 __all__ = [
     "canonical_bytes",
@@ -28,4 +30,6 @@ __all__ = [
     "load_mantra_ir",
     "MantraModelIR",
     "to_pharmpy",
+    "TranslationRefused",
+    "__version__",
 ]

@@ -88,6 +88,17 @@ def covariance_from_lower(lower: list[list[float]]) -> list[list[float]]:
     ]
 
 
+def same_covariance(a: list[list[float]], b: list[list[float]]) -> bool:
+    """Whether two covariances agree to rounding, each cell on the scale of its own variances: an
+    absolute tolerance would call two different small covariances the same."""
+    n = len(a)
+    return len(b) == n and all(
+        abs(a[i][j] - b[i][j]) <= 1e-13 * (abs(b[i][i]) * abs(b[j][j])) ** 0.5
+        for i in range(n)
+        for j in range(n)
+    )
+
+
 def smallest_pivot_share(lower: list[list[float]]) -> float:
     """The smallest share any pivot of `lower` has of its own variance, `L_ii^2 / sum_k L_ik^2`.
 
@@ -160,6 +171,12 @@ class MantraModelIR:
     capability_requirements: list[str] = field(default_factory=list)
     data_bindings: list[Any] = field(default_factory=list)
     extensions: dict[str, Any] = field(default_factory=dict)
+    # Output ports (`interface.outputs`) and covariate imputations an import declares. An export
+    # refuses both by name (`SCIENTIFIC_MODEL_KEYS`).
+    outputs: list[dict[str, Any]] = field(default_factory=list)
+    covariates: list[dict[str, Any]] = field(default_factory=list)
+    # Model-level dose quantities of a one-route model (`dose_values`).
+    dose_values: dict[str, Any] = field(default_factory=dict)
     # Issue #240: the package's unit definitions, carried as metadata like every unit.
     unit_definitions: dict[str, Any] | None = None
 
@@ -588,6 +605,9 @@ def dump_mantra_ir(
             "individual_parameters": individual_parameters,
             "components": components,
             "endpoints": endpoints,
+            **({"interface": {"outputs": ir.outputs}} if ir.outputs else {}),
+            **({"covariates": ir.covariates} if ir.covariates else {}),
+            **({"dose_values": ir.dose_values} if ir.dose_values else {}),
             **({"unit_definitions": ir.unit_definitions} if ir.unit_definitions is not None else {}),
         },
         "data_bindings": ir.data_bindings,

@@ -1,10 +1,11 @@
 import json
-import subprocess
 
 import pytest
 from pathlib import Path
 import pharmpy.model as pmm
 
+from support import ROOT, adapter_cli
+from support import mantra as run_mantra
 from mantra_pharmpy import (
     canonical_bytes,
     canonical_hash,
@@ -19,7 +20,7 @@ from mantra_pharmpy import (
 
 
 def test_bounded_package_round_trip_is_accepted():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     envelope = export_envelope(package)
     rebuilt, certificate = import_envelope(envelope)
@@ -32,7 +33,7 @@ def test_bounded_package_round_trip_is_accepted():
 def test_object_valued_domains_round_trip_through_the_ir():
     from mantra_pharmpy.ir import dump_mantra_ir, load_mantra_ir
 
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     parameters[1]["domain"] = {"greater_than": {"lower": 5.0}}
@@ -48,7 +49,7 @@ def test_pharmpy_fix_round_trips_as_a_companion_held_parameter_request():
     being silently dropped."""
     import pharmpy.modeling as pm
 
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model, _ = to_pharmpy(package)
     fixed_model = pm.fix_parameters(model, ["V"])
@@ -81,7 +82,7 @@ def test_pharmpy_fix_round_trips_as_a_companion_held_parameter_request():
 
 
 def test_no_fixed_parameters_means_no_companion_held_request():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model, _ = to_pharmpy(package)
     reconstructed, cert = from_pharmpy(model)
@@ -91,7 +92,7 @@ def test_no_fixed_parameters_means_no_companion_held_request():
 
 
 def test_to_pharmpy_builds_real_model_object():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model, cert = to_pharmpy(package)
     assert isinstance(model, pmm.Model)
@@ -104,7 +105,7 @@ def test_to_pharmpy_builds_real_model_object():
 
 
 def test_all_routes_and_mammillary_round_trip_exact_hash():
-    root = Path(__file__).parents[3]
+    root = ROOT
     fixtures = [
         "one_compartment_oral.model.json",
         "mammillary_two_compartment.model.json",
@@ -133,7 +134,7 @@ def test_all_routes_and_mammillary_round_trip_exact_hash():
 
 
 def test_all_residual_error_models():
-    root = Path(__file__).parents[3]
+    root = ROOT
     base_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
 
     for err_kind in ["additive_normal", "proportional_normal", "combined_normal", "log_normal"]:
@@ -151,7 +152,7 @@ def test_all_residual_error_models():
         elif err_kind == "log_normal":
             pkg["scientific_model"]["endpoints"][0]["likelihood"] = {
                 "kind": "log_normal",
-                "sigma": "SIGMA_ADD",
+                "sigma_log": "SIGMA_ADD",
             }
 
         model, cert = to_pharmpy(pkg)
@@ -163,7 +164,7 @@ def test_all_residual_error_models():
 
 
 def test_cross_runtime_prediction_fingerprint_matches_mantra():
-    root = Path(__file__).parents[3]
+    root = ROOT
     pkg_path = root / "fixtures" / "one_compartment_oral.model.json"
     events_path = root / "fixtures" / "one_compartment_oral.events.json"
 
@@ -171,23 +172,7 @@ def test_cross_runtime_prediction_fingerprint_matches_mantra():
     model, _ = to_pharmpy(pkg)
 
     # Run MANTRA simulation
-    sim_res = subprocess.run(
-        [
-            "cargo",
-            "run",
-            "-q",
-            "--release",
-            "-p",
-            "mantra-cli",
-            "--",
-            "simulate",
-            str(pkg_path),
-            str(events_path),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    sim_res = run_mantra("simulate", str(pkg_path), str(events_path))
     mantra_sim = json.loads(sim_res.stdout)
     sub1_obs = [r for r in mantra_sim if r["record_state"] == "observed" and r["subject"] == "subject-1"]
     mantra_preds = [r["prediction"] for r in sub1_obs]
@@ -207,7 +192,7 @@ def test_cross_runtime_prediction_fingerprint_matches_mantra():
 
 
 def test_unsupported_route_stops_translation():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     package["scientific_model"]["components"][0]["administration"] = "two_compartment_magic"
     try:
@@ -221,7 +206,7 @@ def test_unsupported_route_stops_translation():
 def test_library_distribution_likelihood_stops_translation():
     """Issue #82: a Stan-named `distribution` likelihood has no PharmPy equivalent, so translation
     must stop with an explicit unsupported error rather than emit a lossy Gaussian model."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -244,7 +229,7 @@ def test_library_distribution_likelihood_stops_translation():
 def test_mixed_likelihood_stops_translation():
     """Issue #82, stage 5: a `mixed_likelihood` (inflation, hurdle, CUB) has no PharmPy equivalent, so
     translation must stop with an explicit unsupported error rather than emit a Gaussian model."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -267,7 +252,7 @@ def test_observed_lag_likelihood_stops_translation():
     """Issue #82, stage 6: an `observed_lag_likelihood` (a Markov chain on the previous observation)
     has no PharmPy equivalent, so translation must stop with an explicit unsupported error rather
     than emit a model that ignores the lag."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     branch = {"kind": "distribution", "family": "bernoulli", "parameters": {"theta": {"prediction": {"link": "logit"}}}}
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -287,7 +272,7 @@ def test_hidden_markov_likelihood_stops_translation():
     """Issue #82, stage 7: a `hidden_markov_likelihood` (a latent Markov chain scored by the forward
     algorithm) has no PharmPy equivalent, so translation must stop with an explicit unsupported
     error rather than emit a model with a single fixed observation distribution."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     emission = {"kind": "distribution", "family": "poisson", "parameters": {"lambda": {"prediction": {"link": "identity"}}}}
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -310,7 +295,7 @@ def test_hidden_markov_likelihood_stops_translation():
 def test_power_normal_stops_translation():
     """Issue #188: `power_normal` has no PharmPy equivalent construct, so translation must stop
     with an explicit unsupported error rather than silently falling back to a Gaussian model."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -331,7 +316,7 @@ def test_combined_sd_normal_stops_translation():
     """Issue #188: `combined_sd_normal` (the SD-additive combined error) has no PharmPy
     equivalent construct, so translation must stop with an explicit unsupported error rather
     than silently falling back to `combined_normal`'s variance-additive formula."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -352,7 +337,7 @@ def test_transform_both_sides_stops_translation():
     """Issue #188: `transform_both_sides` (dTBS) has no PharmPy equivalent construct, so
     translation must stop with an explicit unsupported error rather than silently falling back
     to a Gaussian model on the untransformed scale."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -373,7 +358,7 @@ def test_sample_size_scaled_stops_translation():
     """Issue #188: `sample_size_scaled` (MBMA sample-size scaling) has no PharmPy equivalent
     construct, so translation must stop with an explicit unsupported error rather than silently
     falling back to the unscaled error model."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -395,7 +380,7 @@ def test_aggregate_likelihood_stops_translation():
     record jointly. PharmPy has no equivalent construct -- and silently translating only the term
     that scores the record's value would drop the rest of the joint density -- so translation must
     stop with an explicit unsupported error."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -421,7 +406,7 @@ def test_mbma_truncated_summary_stops_translation():
     """Issue #206: `mbma_truncated_summary` scores a reported mean against truncated moments
     jointly with the censored count. PharmPy has no equivalent, and translating it as the
     underlying error model would drop both the truncation and the count factor."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -443,7 +428,7 @@ def test_mbma_order_statistic_summary_stops_translation():
     """Issue #206: `mbma_order_statistic_summary` scores a reported median and IQR through their
     joint order-statistic density. PharmPy has no equivalent, and translating it as the underlying
     error model would silently turn order statistics back into individual observations."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
@@ -466,7 +451,7 @@ def test_mbma_order_statistic_summary_stops_translation():
 
 
 def test_occasion_level_block_without_categories_or_malformed_rule_stops_export():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     bad_pkg = json.loads(json.dumps(package))
     bad_pkg["scientific_model"]["random_effects"].append(
@@ -530,7 +515,7 @@ def test_occasion_level_block_without_categories_or_malformed_rule_stops_export(
 
 
 def test_initial_state_stops_export():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_iv_initial_state.model.json").read_text())
     try:
         to_pharmpy(package)
@@ -546,7 +531,7 @@ def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
     import sympy
     from pharmpy.model import NormalDistribution, Parameter, Parameters, RandomVariables
 
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model, _ = to_pharmpy(package)
     dataset = pd.DataFrame(
@@ -609,7 +594,7 @@ def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
 
 
 def test_unsupported_expression_stops_translation():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     package["scientific_model"]["individual_parameters"][0]["expression"] = {
         "op": "black_box_magic",
@@ -624,7 +609,7 @@ def test_unsupported_expression_stops_translation():
 
 
 def test_linear_algebra_node_is_an_explicit_unsupported_in_the_adapter():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     one = {"op": "constant", "value": 1.0}
     package["scientific_model"]["individual_parameters"][0]["expression"] = {
@@ -639,7 +624,7 @@ def test_linear_algebra_node_is_an_explicit_unsupported_in_the_adapter():
 
 def test_a_network_is_refused_by_name_in_the_adapter():
     # Issue #56: a declared network and a call of one are refused by name, never dropped.
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "neural_covariate.model.json").read_text())
     with pytest.raises(ValueError, match="unsupported scientific-model field.*networks"):
         to_pharmpy(package)
@@ -649,49 +634,34 @@ def test_a_network_is_refused_by_name_in_the_adapter():
 
 
 def test_rfc8785_shared_golden_vector():
-    root = Path(__file__).parents[3]
+    root = ROOT
     vector = json.loads((root / "fixtures" / "canonical-json.golden.json").read_text())
     assert canonical_bytes(vector["input"]).decode() == vector["canonical"]
     assert canonical_hash(vector["input"]) == vector["sha256"]
 
 
 def test_cli_commands_and_fingerprint(tmp_path):
-    root = Path(__file__).parents[3]
+    root = ROOT
     model_path = root / "fixtures" / "one_compartment_oral.model.json"
     env_path = tmp_path / "envelope.json"
     rebuilt_path = tmp_path / "rebuilt.model.json"
     cert_path = tmp_path / "cert.json"
 
     # 1. export-envelope
-    res = subprocess.run(
-        ["uv", "run", "--project", str(root / "adapters" / "pharmpy"), "mantra-pharmpy", "export-envelope", str(model_path), str(env_path)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    res = adapter_cli("export-envelope", str(model_path), str(env_path))
     assert env_path.exists()
     env_data = json.loads(env_path.read_text())
     assert env_data["execution_evidence"] == "real_model_object_constructed"
 
     # 2. import-envelope
-    res = subprocess.run(
-        ["uv", "run", "--project", str(root / "adapters" / "pharmpy"), "mantra-pharmpy", "import-envelope", str(env_path), str(rebuilt_path), str(cert_path)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    res = adapter_cli("import-envelope", str(env_path), str(rebuilt_path), str(cert_path))
     assert rebuilt_path.exists()
     assert cert_path.exists()
     cert_data = json.loads(cert_path.read_text())
     assert cert_data["accepted"] is True
 
     # 3. fingerprint
-    res = subprocess.run(
-        ["uv", "run", "--project", str(root / "adapters" / "pharmpy"), "mantra-pharmpy", "fingerprint", str(model_path), "--times", "0.5", "1.0", "2.0"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    res = adapter_cli("fingerprint", str(model_path), "--times", "0.5", "1.0", "2.0")
     fp_data = json.loads(res.stdout)
     assert "fingerprint" in fp_data
     assert len(fp_data["predictions"]) == 3
@@ -704,7 +674,7 @@ def test_cli_commands_and_fingerprint(tmp_path):
 
 def _two_assay_package():
     """The oral one-compartment fixture observed by two assays of one analyte."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     package["scientific_model"]["endpoints"] = [
         {
@@ -816,7 +786,7 @@ def test_two_endpoints_export_one_dependent_variable_each_and_round_trip_exactly
 
 
 def test_single_endpoint_export_is_unchanged_by_multi_endpoint_support():
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model, certificate = to_pharmpy(package)
     assert {str(k): v for k, v in model.dependent_variables.items()} == {"Y": 1}
@@ -826,16 +796,19 @@ def test_single_endpoint_export_is_unchanged_by_multi_endpoint_support():
 
 
 def test_multi_dv_pharmpy_model_is_never_read_as_one_endpoint():
-    import pytest
-
     model, _ = to_pharmpy(_two_assay_package())
-    # Without the MANTRA metadata a two-DV model has no endpoint ids or prediction kinds.
+    # Without the MANTRA metadata a two-DV model still has two endpoints, each with its own DVID.
     bare = model.replace(description="")
-    with pytest.raises(ValueError, match="2 dependent variables"):
-        from_pharmpy(bare)
+    unit_overrides = {p.name: "1" for p in model.parameters}
+    package, certificate = from_pharmpy(bare, unit_overrides=unit_overrides)
+    assert [e["id"] for e in package["scientific_model"]["endpoints"]] == ["DV", "DV_2"]
+    assert certificate["endpoint_binding"] == [
+        {"symbol": "Y", "dvid": 1, "endpoint": "DV"},
+        {"symbol": "Y_2", "dvid": 2, "endpoint": "DV_2"},
+    ]
 
-    # Metadata that disagrees with the PharmPy statements is rejected, not trusted: swap the two
-    # endpoints' residual parameters in the metadata so DVID 1 no longer matches its own sigma.
+    # Metadata that disagrees with the statements is not used: swap the two endpoints' residual laws
+    # in the metadata. The live model object still says which residual belongs to which DVID.
     prefix = "MANTRA-METADATA:"
     meta = json.loads(model.description[len(prefix):])
     meta["endpoints"][0]["likelihood"], meta["endpoints"][1]["likelihood"] = (
@@ -843,15 +816,15 @@ def test_multi_dv_pharmpy_model_is_never_read_as_one_endpoint():
         meta["endpoints"][0]["likelihood"],
     )
     tampered = model.replace(description=prefix + json.dumps(meta))
-    with pytest.raises(ValueError, match="uses residual parameters"):
-        from_pharmpy(tampered)
+    package, certificate = from_pharmpy(tampered)
+    assert canonical_hash(package) == canonical_hash(_two_assay_package())
+    assert "endpoint.ASSAY_A.metadata" in {e["construct"] for e in certificate["entries"]}
 
-    # An endpoint count that disagrees with the number of dependent variables is rejected.
+    # An endpoint missing from the metadata is still an endpoint.
     meta = json.loads(model.description[len(prefix):])
     meta["endpoints"] = meta["endpoints"][:1]
-    short = model.replace(description=prefix + json.dumps(meta))
-    with pytest.raises(ValueError, match="1 endpoints for 2 dependent variables"):
-        from_pharmpy(short)
+    package, _ = from_pharmpy(model.replace(description=prefix + json.dumps(meta)))
+    assert [e["id"] for e in package["scientific_model"]["endpoints"]] == ["ASSAY_A", "DV_2"]
 
 
 def test_generic_ode_dosing_other_than_direct_is_an_explicit_unsupported():
@@ -894,11 +867,7 @@ def test_two_endpoint_predictions_match_mantra_per_endpoint(tmp_path):
         "units": {"time": "h", "amount": "mg", "concentration": "mg"},
         "records": records,
     }).encode())
-    simulated = subprocess.run(
-        ["cargo", "run", "-q", "--release", "-p", "mantra-cli", "--", "simulate",
-         str(package_path), str(events_path)],
-        capture_output=True, text=True, check=True, cwd=Path(__file__).parents[3],
-    )
+    simulated = run_mantra("simulate", str(package_path), str(events_path))
     rows = [r for r in json.loads(simulated.stdout) if r["record_state"] == "observed"]
     model, _ = to_pharmpy(package)
     for dvid, endpoint in ((1, "DV_Parent"), (2, "DV_Metabolite")):
@@ -934,7 +903,7 @@ def test_two_endpoint_predictions_match_mantra_per_endpoint(tmp_path):
 def _leaf_package():
     """The oral fixture with a dense IIV block whose `CL_i`/`V_i` read covariance cells and a
     residual parameter (issue #97)."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model = package["scientific_model"]
     block = model["random_effects"][0]
@@ -1053,12 +1022,7 @@ def test_omega_and_sigma_reads_round_trip_as_leaves_not_unresolved_fixed_symbols
 def test_rebuilt_leaf_package_evaluates_to_the_same_objective_in_mantra(tmp_path):
     """The imported package is a valid MANTRA model whose Laplace objective equals the original's:
     the leaves survive the PharmPy round trip with their meaning, not just their shape."""
-    root = Path(__file__).parents[3]
-    binary = root / "target" / "debug" / "mantra"
-    if not binary.exists():
-        import pytest
-
-        pytest.skip("build the mantra CLI first (cargo build -p mantra-cli)")
+    root = ROOT
     package, _ = _leaf_package()
     model, _ = to_pharmpy(package)
     rebuilt, _ = from_pharmpy(model)
@@ -1067,10 +1031,7 @@ def test_rebuilt_leaf_package_evaluates_to_the_same_objective_in_mantra(tmp_path
     def objective(pkg, name):
         path = tmp_path / f"{name}.model.json"
         path.write_bytes(json.dumps(pkg).encode())
-        out = subprocess.run(
-            [str(binary), "evaluate-population", str(path), str(events)],
-            capture_output=True, text=True, check=True,
-        )
+        out = run_mantra("evaluate-population", str(path), str(events))
         return json.loads(out.stdout)["objective"]
 
     original = objective(package, "original")
@@ -1080,7 +1041,7 @@ def test_rebuilt_leaf_package_evaluates_to_the_same_objective_in_mantra(tmp_path
 def test_dose_route_set_stops_export_instead_of_defaulting_to_iv_bolus():
     """Issue #259: a `routes` model has no `administration`; the exporter used to read a missing
     one as `iv_bolus` and silently export the wrong dose type. It must stop, and say why."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_multi_route.model.json").read_text())
     try:
         to_pharmpy(package)
@@ -1101,7 +1062,7 @@ def test_dose_route_set_stops_export_instead_of_defaulting_to_iv_bolus():
 def test_dose_route_sets_of_every_kernel_stop_export():
     """Issue #259: a mammillary, generic_ode or matrix_exponential route set has no PharmPy
     translation; none may be exported as a single route."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     for fixture, needle in [
         ("mammillary_multi_route_depot.model.json", "unsupported mammillary_linear dosing mode: routes"),
         ("mammillary_multi_route_absorption.model.json", "unsupported mammillary_linear dosing mode: routes"),
@@ -1120,7 +1081,7 @@ def test_dose_route_sets_of_every_kernel_stop_export():
 def test_complex_administration_and_depot_release_stop_export():
     """Issue #171: a complex administration and a depot release have no PharmPy translation; an
     unknown dosing mode or depot field is refused, never exported as an undosed central."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     complex_package = json.loads(
         (root / "fixtures" / "mammillary_complex_transit_late_depot.model.json").read_text()
     )
@@ -1167,7 +1128,7 @@ def test_factor_declared_covariance_round_trips_through_the_ir_as_declared():
     back as it was read. Read as a matrix only, a factor-only block was an empty covariance."""
     from mantra_pharmpy.ir import dump_mantra_ir, load_mantra_ir
 
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     n = len(package["scientific_model"]["random_effects"][0]["effects"])
     lower = [[0.3 if i == j else (0.05 if j < i else 0.0) for j in range(n)] for i in range(n)]
@@ -1186,7 +1147,7 @@ def test_factor_declared_covariance_round_trips_through_the_ir_as_declared():
 def test_factor_declared_covariance_exports_as_its_product_and_names_the_rewrite():
     """PharmPy holds a covariance by its cells: a factor is exported as its product, the
     certificate says so, and the envelope still carries the package as it was declared."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     effects = package["scientific_model"]["random_effects"][0]["effects"]
     n = len(effects)
@@ -1210,7 +1171,7 @@ def test_factor_declared_covariance_exports_as_its_product_and_names_the_rewrite
 def test_a_covariance_factor_its_cells_cannot_hold_stops_export():
     """A pivot of `1e-9` beside an off-diagonal of `0.05` is `4e-16` of its variance: the cells of
     the product are those of a singular matrix. That is a different model, and export stops."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     n = len(package["scientific_model"]["random_effects"][0]["effects"])
     if n < 2:
@@ -1224,7 +1185,7 @@ def test_a_covariance_factor_its_cells_cannot_hold_stops_export():
 
 
 def _oral_package():
-    root = Path(__file__).parents[3]
+    root = ROOT
     return json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
 
 
@@ -1289,19 +1250,19 @@ def test_a_scientific_model_field_the_adapter_does_not_translate_is_refused():
 
 def test_a_frem_package_is_refused_by_name():
     # Issue #212: the exact joint covariate density has no PharmPy translation.
-    root = Path(__file__).resolve().parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures/frem/one_compartment_oral_frem.model.json").read_text())
     with pytest.raises(ValueError, match="FREM model package"):
         to_pharmpy(package)
 
 
 def _with_time_in_clearance(unit):
-    """The bounded oral fixture exported to PharmPy, with `CL_i` scaled by `1 + 0.01 TIME` and the
+    """The bounded oral fixture exported to PharmPy, with `CL_i` scaled by `1 + KT TIME` and the
     dataset's time column given `unit` (none when `unit` is None)."""
     import sympy
-    from pharmpy.model import Assignment
+    from pharmpy.model import Assignment, Parameter
 
-    root = Path(__file__).parents[3]
+    root = ROOT
     package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
     model = to_pharmpy(package)
     model = model[0] if isinstance(model, tuple) else model
@@ -1309,10 +1270,13 @@ def _with_time_in_clearance(unit):
     for statement in model.statements:
         if isinstance(statement, Assignment) and statement.symbol.name == "CL_i":
             statement = Assignment.create(
-                statement.symbol, statement.expression * (1 + 0.01 * sympy.Symbol("TIME"))
+                statement.symbol, statement.expression * (1 + sympy.Symbol("KT") * sympy.Symbol("TIME"))
             )
         statements.append(statement)
-    model = model.replace(statements=model.statements.__class__(statements))
+    model = model.replace(
+        statements=model.statements.__class__(statements),
+        parameters=model.parameters + Parameter.create("KT", 0.01),
+    )
     if unit is not None:
         datainfo = model.datainfo
         column = datainfo.idv_column
@@ -1323,7 +1287,10 @@ def _with_time_in_clearance(unit):
 
 def test_nonmem_time_imports_as_the_literal_event_time_in_its_declared_unit():
     """Issue #303: `TIME` used to become `fixed(TIME)`, a parameter that does not exist."""
-    package, certificate = from_pharmpy(_with_time_in_clearance("h"))
+    package, certificate = from_pharmpy(_with_time_in_clearance("h"), unit_overrides={"KT": "1/h", "endpoints.DV": "mg/L"})
+    # No closed form has a coefficient that varies with time.
+    assert package["scientific_model"]["components"][0]["kind"] == "generic_ode"
+    assert certificate["accepted"] is True
     clearance = next(
         p for p in package["scientific_model"]["individual_parameters"] if p["id"] == "CL_i"
     )
@@ -1349,7 +1316,7 @@ def test_an_unknown_symbol_stops_translation_instead_of_becoming_a_parameter():
 
 
 def _cell_package():
-    root = Path(__file__).parents[3]
+    root = ROOT
     path = root / "validation" / "parameter_holding" / "fixtures" / "cell_initial.model.json"
     return json.loads(path.read_text())
 
@@ -1425,7 +1392,7 @@ def test_fixed_variances_joined_through_a_partial_set_of_fixed_covariances_are_r
 
 
 def _series_change_iov_package(sharing_mode: str = "pooled_by_key") -> dict:
-    root = Path(__file__).parents[3]
+    root = ROOT
     pkg = json.loads((root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text())
     sharing = (
         {
@@ -1448,7 +1415,7 @@ def _series_change_iov_package(sharing_mode: str = "pooled_by_key") -> dict:
 def test_iov_series_change_pooled_and_independent_round_trip():
     """Issue #172 (RQ1-RQ4): `series_change` with `pooled_by_key` is `exact`, while `independent`
     verified against `events` with no revisited series values is `equivalent_rewrite`."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text())
     binding = json.loads((root / "fixtures" / "one_compartment_oral_iov.binding.json").read_text())
 
@@ -1517,9 +1484,9 @@ def test_iov_dense_block_diagonal_cholesky_held_and_omega_leaf_round_trip():
                         {"op": "random_effect", "id": "KAPPA_V"},
                         {
                             "op": "omega",
-                            "block": "IOV",
-                            "row": "KAPPA_CL",
-                            "col": "KAPPA_CL",
+                            "block": "IIV",
+                            "row": "ETA_CL",
+                            "col": "ETA_CL",
                             "form": "variance",
                         },
                     ],
@@ -1537,9 +1504,18 @@ def test_iov_dense_block_diagonal_cholesky_held_and_omega_leaf_round_trip():
     assert recon_cert["held_parameter_request"] == held
     assert canonical_hash(reconstructed) == canonical_hash(pkg)
 
-    # Declaring `structure` on an occasion block is refused (issue #34)
+    # MANTRA reads an `omega` leaf of the subject-level block only, so a model that reads an
+    # occasion variance is refused, where it used to give a package the compiler rejects.
     import copy
 
+    occasion_leaf = copy.deepcopy(pkg)
+    leaf = occasion_leaf["scientific_model"]["individual_parameters"][1]["expression"]["args"][1]["arg"]["args"][2]
+    leaf.update(block="IOV", row="KAPPA_CL", col="KAPPA_CL")
+    reads_occasion, _ = to_pharmpy(occasion_leaf, held_request=held, occasion_levels=["1", "2", "3"])
+    with pytest.raises(ValueError, match="omega leaf"):
+        from_pharmpy(reads_occasion)
+
+    # Declaring `structure` on an occasion block is refused (issue #34)
     structured_iov_pkg = copy.deepcopy(pkg)
     structured_iov_pkg["scientific_model"]["random_effects"][1]["structure"] = {
         "kind": "block_diagonal",
@@ -1550,7 +1526,8 @@ def test_iov_dense_block_diagonal_cholesky_held_and_omega_leaf_round_trip():
 
     # Cholesky-declared dense IOV block
     chol_pkg = _series_change_iov_package("pooled_by_key")
-    chol_pkg["scientific_model"]["random_effects"][1].pop("covariance", None)
+    # `mantra inspect-model` takes an occasion block's factor only beside its covariance.
+    chol_pkg["scientific_model"]["random_effects"][1]["covariance"] = [[0.04]]
     chol_pkg["scientific_model"]["random_effects"][1]["covariance_cholesky"] = [[0.2]]
     m_chol, cert_chol = to_pharmpy(chol_pkg, occasion_levels=["1", "2"])
     assert cert_chol["accepted"] is True
@@ -1562,7 +1539,7 @@ def test_iov_lossy_synthesized_occ_opt_in_and_default_refusal():
     """Issue #172 (RQ3 & RQ4): dose-triggered, `series_occurrence`, pre-boundary, and revisited
     `independent` occasion rules are rejected by default (`class: unsupported`) and exported only
     when `allow_lossy_iov=True` with `events` (`class: lossy`, `lossy_approved: True`)."""
-    root = Path(__file__).parents[3]
+    root = ROOT
     form_pkg = json.loads(
         (root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text()
     )

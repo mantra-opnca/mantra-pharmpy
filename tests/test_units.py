@@ -8,13 +8,13 @@ import pytest
 
 pytest.importorskip("pharmpy")
 
+from support import ROOT
 from mantra_pharmpy import units  # noqa: E402
 from mantra_pharmpy.adapter import export_envelope, import_envelope  # noqa: E402
 from mantra_pharmpy.from_pharmpy import from_pharmpy  # noqa: E402
 from mantra_pharmpy.ir import dump_mantra_ir, load_mantra_ir  # noqa: E402
 from mantra_pharmpy.to_pharmpy import to_pharmpy  # noqa: E402
 
-ROOT = Path(__file__).parents[3]
 
 
 def _package(endpoint_unit: str | None = "mg/L") -> dict:

@@ -1,22 +1,15 @@
 import json
-import subprocess
 from pathlib import Path
 
+from support import ROOT, adapter_cli
 from mantra_pharmpy import canonical_hash
 
 
 def _root() -> Path:
-    return Path(__file__).resolve().parents[3]
+    return ROOT
 
 
-def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
-    root = _root()
-    return subprocess.run(
-        ["uv", "run", "--project", str(root / "adapters" / "pharmpy"), "mantra-pharmpy", *args],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+_run_cli = adapter_cli
 
 
 def test_cli_export_and_import_model_round_trip(tmp_path):

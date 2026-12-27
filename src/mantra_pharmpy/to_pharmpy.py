@@ -32,6 +32,7 @@ from pharmpy.model import (
 from .expr import mantra_ast_to_sympy
 from . import units
 from .iov import export_iov_block
+from .version import ADAPTER_VERSION
 from .ir import MantraModelIR, load_mantra_ir, smallest_pivot_share
 
 # The smallest share of its own variance a pivot of a declared covariance factor may have for the
@@ -54,6 +55,23 @@ def _is_log_normal_expr(expr_node: dict[str, Any]) -> bool:
         fixed.get("op") == "fixed"
         and expo.get("op") == "exp"
         and expo.get("arg", {}).get("op") == "random_effect"
+    )
+
+
+def _event_route(comp: Any, entries: list[dict[str, Any]]) -> None:
+    """A nonlinear one-compartment kernel declares no route: the event record says bolus or infusion.
+    PharmPy fixes a dose type in the model, so the export writes a bolus and says so."""
+    if "administration" in comp.properties:
+        raise ValueError(
+            f"unsupported administration route on {comp.kind}: the kind has no `administration` field"
+        )
+    entries.append(
+        {
+            "construct": "route.event_declared",
+            "class": "equivalent_rewrite",
+            "explanation": f"{comp.kind} leaves the dose type to the event record; the PharmPy model holds a "
+            "bolus, so use it with bolus records only",
+        }
     )
 
 
@@ -637,29 +655,17 @@ def to_pharmpy(
                 }
             )
             raise ValueError(f"unsupported dose-route set on {comp.id}")
-        route = comp.properties.get("administration", "iv_bolus")
-        if route not in ("iv_bolus", "infusion"):
-            certificate_entries.append(
-                {
-                    "construct": f"route.{route}",
-                    "class": "unsupported",
-                    "explanation": f"unsupported administration route on {comp.kind}: {route}",
-                }
-            )
-            raise ValueError(f"unsupported administration route on {comp.kind}: {route}")
+        _event_route(comp, certificate_entries)
         vmax_symb = sympy.Symbol(comp.properties.get("vmax", "VMAX"))
         km_symb = sympy.Symbol(comp.properties.get("km", "KM"))
         v_symb = sympy.Symbol(comp.properties.get("volume", "V"))
 
         cb = CompartmentalSystemBuilder()
-        if route == "infusion":
-            has_infusion_dose = True
-            central = Compartment.create("CENTRAL", doses=[Infusion.create("AMT", admid=1, rate="RATE")])
-        else:
-            central = Compartment.create("CENTRAL", doses=[Bolus.create("AMT", admid=1)])
+        central = Compartment.create("CENTRAL", doses=[Bolus.create("AMT", admid=1)])
         cb.add_compartment(central)
         c_amount = central.amount
-        mm_rate = vmax_symb / (km_symb * v_symb + c_amount)
+        # MANTRA's Km is an amount: dA/dt = -Vmax A / (Km + A).
+        mm_rate = vmax_symb / (km_symb + c_amount)
         cb.add_flow(central, output, mm_rate)
 
         cs_obj = CompartmentalSystem(cb)
@@ -682,25 +688,12 @@ def to_pharmpy(
                 }
             )
             raise ValueError(f"unsupported dose-route set on {comp.id}")
-        route = comp.properties.get("administration", "iv_bolus")
-        if route not in ("iv_bolus", "infusion"):
-            certificate_entries.append(
-                {
-                    "construct": f"route.{route}",
-                    "class": "unsupported",
-                    "explanation": f"unsupported administration route on {comp.kind}: {route}",
-                }
-            )
-            raise ValueError(f"unsupported administration route on {comp.kind}: {route}")
-        k0_symb = sympy.Symbol(comp.properties.get("rate", "K0"))
+        _event_route(comp, certificate_entries)
+        k0_symb = sympy.Symbol(comp.properties["k0"])
         v_symb = sympy.Symbol(comp.properties.get("volume", "V"))
 
         cb = CompartmentalSystemBuilder()
-        if route == "infusion":
-            has_infusion_dose = True
-            central = Compartment.create("CENTRAL", doses=[Infusion.create("AMT", admid=1, rate="RATE")])
-        else:
-            central = Compartment.create("CENTRAL", doses=[Bolus.create("AMT", admid=1)])
+        central = Compartment.create("CENTRAL", doses=[Bolus.create("AMT", admid=1)])
         cb.add_compartment(central)
         c_amount = central.amount
         # Zero order elimination flow: rate k0 / amount
@@ -825,9 +818,6 @@ def to_pharmpy(
         if ep.prediction == "central_concentration":
             is_amount_pred = False
             target_comp_name = "CENTRAL"
-        elif ep.prediction == "central_amount":
-            is_amount_pred = True
-            target_comp_name = "CENTRAL"
         elif (
             isinstance(ep.prediction, dict)
             and set(ep.prediction.keys()) == {"compartment"}
@@ -848,17 +838,8 @@ def to_pharmpy(
 
         target_node = None
         if cs_obj:
-            target_node = (
-                cs_obj.find_compartment(target_comp_name)
-                or cs_obj.find_compartment(target_comp_name.upper())
-                or cs_obj.find_compartment("CENTRAL")
-            )
-            if multi_endpoint and is_amount_pred and (
-                cs_obj.find_compartment(target_comp_name) is None
-                and cs_obj.find_compartment(target_comp_name.upper()) is None
-            ):
-                # The single-endpoint path falls back to CENTRAL; with several endpoints that
-                # fallback would read one compartment for two endpoints, so it is an error.
+            target_node = cs_obj.find_compartment(target_comp_name)
+            if target_node is None:
                 certificate_entries.append(
                     {
                         "construct": f"endpoint.{ep.id}.prediction",
@@ -873,21 +854,13 @@ def to_pharmpy(
         if is_amount_pred:
             ipred_expr = target_node.amount if target_node else sympy.Symbol(f"A_{target_comp_name}")
         else:
-            # Concentration prediction requires dividing by volume
-            v_cand = None
-            for cand in ("V_i", "V", "VC", "V1_i", "V1", "central_volume"):
-                if cand in comp.properties or any(p.id == cand for p in ir.parameters) or any(ip.id == cand for ip in ir.individual_parameters):
-                    v_cand = sympy.Symbol(comp.properties.get(cand, cand))
-                    break
-            if v_cand is None:
-                # Check if any parameter has role 'structural' and unit 'L'
-                for p in ir.parameters:
-                    if units.is_volume(p.unit):
-                        v_cand = sympy.Symbol(p.id)
-                        break
-            if v_cand is None:
-                v_cand = sympy.Symbol("V")
-
+            volume = comp.properties.get("volume") or comp.properties.get("central_volume")
+            if volume is None:
+                raise ValueError(
+                    f"unsupported endpoint prediction on {ep.id}: a {comp.kind} component declares no "
+                    "volume for `central_concentration`"
+                )
+            v_cand = sympy.Symbol(volume)
             if target_node:
                 ipred_expr = target_node.amount / v_cand
             else:
@@ -959,7 +932,7 @@ def to_pharmpy(
             )
 
         elif lh.kind == "log_normal":
-            sig_param = lh.properties.get("sigma", "SIGMA")
+            sig_param = lh.properties["sigma_log"]
             eps_var = f"{sig_param}_VAR"
             param_objects.append(Parameter(name=eps_var, init=1.0, fix=True))
             rv_distributions.append(
@@ -1103,7 +1076,7 @@ def to_pharmpy(
 
     certificate: dict[str, Any] = {
         "adapter": "mantra-pharmpy",
-        "adapter_version": "0.2.0",
+        "adapter_version": ADAPTER_VERSION,
         "accepted": all(
             entry["class"] in accepted_classes
             for entry in certificate_entries
