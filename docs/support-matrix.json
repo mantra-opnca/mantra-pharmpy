@@ -1,0 +1,891 @@
+{
+  "schema_version": "mantra-pharmpy.support-matrix/v1",
+  "sections": [
+    {
+      "title": "PharmPy or NONMEM to MANTRA",
+      "rows": [
+        {
+          "feature": "Control stream with `ADVAN1`, `S1` and `F`",
+          "cells": {
+            "source parsing": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_minimal_control_stream"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_minimal_control_stream",
+                "test_audit_p0::test_the_source_prediction_is_the_mantra_prediction"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_minimal_control_stream",
+                "test_audit_p0::test_the_source_prediction_is_the_mantra_prediction"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_minimal_control_stream",
+                "test_audit_p0::test_the_source_prediction_is_the_mantra_prediction"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_minimal_control_stream",
+                "test_audit_p0::test_the_source_prediction_is_the_mantra_prediction"
+              ]
+            },
+            "data binding": {
+              "state": "exact",
+              "tests": [
+                "test_data_binding::test_a_compartment_number_comes_from_the_control_stream"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`create_basic_pk_model(\"iv\")`",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_iv"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_iv"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_iv"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_iv"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`create_basic_pk_model(\"oral\")`",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_oral"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_oral"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_oral"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_oral"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`create_basic_pk_model(\"ivoral\")`",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_dual_route"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_dual_route"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_dual_route"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_basic_dual_route"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Infusion and a peripheral compartment",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_infusion_and_peripheral"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_infusion_and_peripheral"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_infusion_and_peripheral"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_infusion_and_peripheral"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Michaelis-Menten elimination",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_nonlinear_elimination"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_nonlinear_elimination"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_nonlinear_elimination"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_nonlinear_elimination"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`$DES` equations",
+          "cells": {
+            "source parsing": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_differential_equations"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_differential_equations"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_differential_equations"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_differential_equations"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_differential_equations"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Lag time",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_lag_time_moves_the_curve",
+                "test_audit_p0::test_an_estimated_lag_reaches_the_dose"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_lag_time_moves_the_curve",
+                "test_audit_p0::test_an_estimated_lag_reaches_the_dose"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_lag_time_moves_the_curve",
+                "test_audit_p0::test_an_estimated_lag_reaches_the_dose"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Bioavailability",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_bioavailability_scales_the_curve"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_bioavailability_scales_the_curve"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_bioavailability_scales_the_curve"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Sequential zero-order absorption",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_sequential_zero_order_absorption_infuses_the_depot"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_sequential_zero_order_absorption_infuses_the_depot"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_sequential_zero_order_absorption_infuses_the_depot"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Zero-order input",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_zero_order_input_is_a_term_of_the_equation"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_zero_order_input_is_a_term_of_the_equation"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_zero_order_input_is_a_term_of_the_equation"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Initial amounts",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_an_initial_amount_is_an_initial_state"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_an_initial_amount_is_an_initial_state"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_an_initial_amount_is_an_initial_state"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Transit compartments",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_transit_compartments_have_a_prediction_mantra_compiles"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_transit_compartments_have_a_prediction_mantra_compiles"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`pheno`: covariates and a branch on `APGR`",
+          "cells": {
+            "source parsing": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_pheno"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_pheno"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_pheno"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_pheno"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_pheno"
+              ]
+            },
+            "data binding": {
+              "state": "exact",
+              "tests": [
+                "test_data_binding::test_pheno_binds_and_scores_every_subject"
+              ]
+            },
+            "execution": {
+              "state": "exact",
+              "tests": [
+                "test_workflow::test_pheno_fits_and_returns_in_the_source_scale"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Time-varying covariate",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_a_time_varying_covariate"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_a_time_varying_covariate"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_a_time_varying_covariate"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_a_time_varying_covariate"
+              ]
+            },
+            "data binding": {
+              "state": "exact",
+              "tests": [
+                "test_data_binding::test_a_repeated_covariate_value_is_kept_for_step_backward"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Two dependent variables with `DVID`",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_two_dependent_variables_without_metadata"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_two_dependent_variables_without_metadata"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_two_dependent_variables_without_metadata"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_two_dependent_variables_without_metadata"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`moxo`: two occasions",
+          "cells": {
+            "source parsing": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_moxo_occasions"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_moxo_occasions"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_moxo_occasions"
+              ]
+            },
+            "data binding": {
+              "state": "unsupported",
+              "tests": [
+                "test_data_binding::test_moxo_rows_that_reset_or_assume_steady_state_are_refused"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`IPRED = 0` guard in an error model",
+          "cells": {
+            "object import": {
+              "state": "verified rewrite",
+              "tests": [
+                "test_audit_p0::test_a_zero_guard_is_rewritten_and_said_to_be"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Any other branch in an error model",
+          "cells": {
+            "object import": {
+              "state": "unsupported",
+              "tests": [
+                "test_audit_p0::test_a_guard_that_is_not_at_zero_is_refused"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Residual variance held as a standard deviation",
+          "cells": {
+            "object import": {
+              "state": "verified rewrite",
+              "tests": [
+                "test_audit_p0::test_a_variance_bound_becomes_a_standard_deviation_bound"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`pheno_linear`: no compartments",
+          "cells": {
+            "object import": {
+              "state": "unsupported",
+              "tests": [
+                "test_external_import::test_a_linearized_model_is_refused_by_name"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`$PRIOR` and `$MIX`",
+          "cells": {
+            "object import": {
+              "state": "unsupported",
+              "tests": [
+                "test_external_import::test_a_record_pharmpy_does_not_model_is_refused"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Occasion variances that differ by occasion",
+          "cells": {
+            "object import": {
+              "state": "unsupported",
+              "tests": [
+                "test_roundtrip::test_pharmpy_iov_imports_and_non_same_iov_stops_import"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "Datasets",
+      "rows": [
+        {
+          "feature": "`IGNORE` filters and edits made in PharmPy",
+          "cells": {
+            "data binding": {
+              "state": "exact",
+              "tests": [
+                "test_data_binding::test_filters_and_edits_are_in_the_ledger",
+                "test_data_binding::test_rows_keep_their_lines_when_pharmpy_renumbers_them"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Steady-state, reset and conflicting rows",
+          "cells": {
+            "data binding": {
+              "state": "unsupported",
+              "tests": [
+                "test_data_binding::test_a_row_mantra_cannot_bind_is_refused_by_line"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`RATE` of -1 or -2 with no such model parameter",
+          "cells": {
+            "data binding": {
+              "state": "unsupported",
+              "tests": [
+                "test_data_binding::test_a_negative_rate_needs_a_model_source"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "MANTRA to PharmPy",
+      "rows": [
+        {
+          "feature": "Linear one- to three-compartment packages, there and back",
+          "cells": {
+            "object export": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_all_routes_and_mammillary_round_trip_exact_hash"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_all_routes_and_mammillary_round_trip_exact_hash"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_cross_runtime_prediction_fingerprint_matches_mantra"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Michaelis-Menten and zero-order elimination kernels",
+          "cells": {
+            "object export": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_a_nonlinear_kernel_exports_as_the_law_mantra_runs"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_audit_p0::test_a_nonlinear_kernel_exports_as_the_law_mantra_runs"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Edits with `pharmpy.modeling`, back into MANTRA",
+          "cells": {
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_pharmpy_modeling_transforms::test_pharmpy_add_and_remove_peripheral_compartment_transforms",
+                "test_pharmpy_modeling_transforms::test_pharmpy_error_model_transformations"
+              ]
+            },
+            "MANTRA compilation": {
+              "state": "exact",
+              "tests": [
+                "test_pharmpy_modeling_transforms::test_transformed_pharmpy_model_evaluates_in_mantra_cli"
+              ]
+            },
+            "execution": {
+              "state": "exact",
+              "tests": [
+                "test_pharmpy_modeling_transforms::test_transformed_pharmpy_model_evaluates_in_mantra_cli"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Held parameters and covariance cells",
+          "cells": {
+            "object export": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_a_held_covariance_cell_is_that_cells_pharmpy_fix_and_round_trips"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_pharmpy_fix_round_trips_as_a_companion_held_parameter_request"
+              ]
+            },
+            "execution": {
+              "state": "exact",
+              "tests": [
+                "test_workflow::test_a_seed_and_a_hold_reach_the_program"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "A covariance given only by its factor",
+          "cells": {
+            "object export": {
+              "state": "verified rewrite",
+              "tests": [
+                "test_roundtrip::test_factor_declared_covariance_exports_as_its_product_and_names_the_rewrite"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Occasions set by a data column",
+          "cells": {
+            "object export": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_iov_series_change_pooled_and_independent_round_trip"
+              ]
+            },
+            "object import": {
+              "state": "exact",
+              "tests": [
+                "test_roundtrip::test_iov_series_change_pooled_and_independent_round_trip"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Occasions set by doses",
+          "cells": {
+            "object export": {
+              "state": "approved loss",
+              "tests": [
+                "test_roundtrip::test_iov_lossy_synthesized_occ_opt_in_and_default_refusal"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Several dose routes, absorption submodels, depot release",
+          "cells": {
+            "object export": {
+              "state": "unsupported",
+              "tests": [
+                "test_roundtrip::test_dose_route_sets_of_every_kernel_stop_export",
+                "test_roundtrip::test_complex_administration_and_depot_release_stop_export"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "`initial_state`",
+          "cells": {
+            "object export": {
+              "state": "unsupported",
+              "tests": [
+                "test_roundtrip::test_initial_state_stops_export"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Library, mixed, lagged and hidden Markov likelihoods",
+          "cells": {
+            "object export": {
+              "state": "unsupported",
+              "tests": [
+                "test_roundtrip::test_library_distribution_likelihood_stops_translation",
+                "test_roundtrip::test_mixed_likelihood_stops_translation",
+                "test_roundtrip::test_observed_lag_likelihood_stops_translation",
+                "test_roundtrip::test_hidden_markov_likelihood_stops_translation"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "Networks and FREM packages",
+          "cells": {
+            "object export": {
+              "state": "unsupported",
+              "tests": [
+                "test_roundtrip::test_a_network_is_refused_by_name_in_the_adapter",
+                "test_roundtrip::test_a_frem_package_is_refused_by_name"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "title": "MANTRA to model text",
+      "rows": [
+        {
+          "feature": "NONMEM, linear kernels",
+          "cells": {
+            "target code": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_nonmem_text_reads_back_as_the_same_model"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "NONMEM, nonlinear elimination kernels",
+          "cells": {
+            "target code": {
+              "state": "unsupported",
+              "tests": [
+                "test_export_code::test_what_pharmpy_cannot_write_is_refused_by_name"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "nlmixr2, one endpoint",
+          "cells": {
+            "target code": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "execution": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "nlmixr2, several endpoints",
+          "cells": {
+            "target code": {
+              "state": "unsupported",
+              "tests": [
+                "test_export_code::test_what_pharmpy_cannot_write_is_refused_by_name"
+              ]
+            }
+          }
+        },
+        {
+          "feature": "rxode2, one endpoint",
+          "cells": {
+            "target code": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            },
+            "execution": {
+              "state": "exact",
+              "tests": [
+                "test_export_code::test_r_text_gives_the_same_predictions_and_residual_error"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
