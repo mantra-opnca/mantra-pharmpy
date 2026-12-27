@@ -13,6 +13,7 @@ from .adapter import (
     import_envelope,
     to_pharmpy,
 )
+from .data import bind, propose_binding
 from .errors import TranslationRefused
 
 
@@ -142,6 +143,30 @@ def _import_model(args: argparse.Namespace) -> int:
     return 1
 
 
+def _propose_binding(args: argparse.Namespace) -> int:
+    """The ledger is always written; the profile, table and events only for a complete binding."""
+    decisions = json.loads(args.decisions.read_text()) if args.decisions else None
+    certificate = json.loads(args.certificate.read_text())
+    try:
+        proposal = propose_binding(_read_pharmpy_model(args.model), certificate, decisions)
+        _write_json(args.ledger_output, proposal.ledger)
+        events = bind(proposal)[0] if args.events_output or not proposal.complete else None
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    args.csv_output.write_bytes(proposal.csv.encode())
+    _write_json(args.profile_output, proposal.profile)
+    if args.events_output:
+        _write_json(args.events_output, events)
+    elif proposal.ledger["restored_series_values"]:
+        print(
+            "note: `mantra bind-data` alone drops the repeated covariate values the ledger lists under "
+            "`restored_series_values`; use --events-output to bind with them",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="mantra-pharmpy")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -222,6 +247,16 @@ def main() -> int:
         "parameter; defaults to <output> with a .held-request.json suffix",
     )
 
+    # propose-binding
+    binding = subparsers.add_parser("propose-binding", help="Propose a MANTRA data binding for a model's dataset")
+    binding.add_argument("model", type=Path, help="The PharmPy model file that was imported")
+    binding.add_argument("--certificate", type=Path, required=True, help="The certificate import-model wrote")
+    binding.add_argument("--decisions", type=Path, default=None, help="JSON with the decisions the ledger asks for")
+    binding.add_argument("--ledger-output", type=Path, required=True)
+    binding.add_argument("--profile-output", type=Path, required=True)
+    binding.add_argument("--csv-output", type=Path, required=True)
+    binding.add_argument("--events-output", type=Path, default=None, help="Bind too, and write the event document")
+
     # fingerprint
     fp_parser = subparsers.add_parser("fingerprint")
     fp_parser.add_argument("model", type=Path, help="MANTRA model JSON file")
@@ -299,6 +334,9 @@ def main() -> int:
 
     elif args.command == "import-model":
         return _import_model(args)
+
+    elif args.command == "propose-binding":
+        return _propose_binding(args)
 
     elif args.command == "fingerprint":
         package = json.loads(args.model.read_text())

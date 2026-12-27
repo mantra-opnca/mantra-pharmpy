@@ -14,10 +14,15 @@ from .adapter import (
     MantraModelIR,
     to_pharmpy,
 )
+from .data import BindingRefused, Proposal, bind, propose_binding
 from .errors import TranslationRefused
 from .version import ADAPTER_VERSION as __version__
 
 __all__ = [
+    "bind",
+    "BindingRefused",
+    "propose_binding",
+    "Proposal",
     "canonical_bytes",
     "canonical_hash",
     "compare_predictions",

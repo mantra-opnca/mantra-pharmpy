@@ -259,7 +259,11 @@ def build_structure(
         {
             "admid": dose.admid,
             "compartment": name,
-            "administration": "extravascular" if len(dosed) == 2 and name != "CENTRAL" or name.startswith("DEPOT") else "iv",
+            # What an event record must say to reach this compartment: a directly dosed `generic_ode`
+            # takes `iv` whatever the compartment is.
+            "administration": "extravascular"
+            if name != "CENTRAL" and (len(dosed) == 2 or kind != "generic_ode")
+            else "iv",
             "dose": dose.kind,
         }
         for name, doses in dosed.items()
