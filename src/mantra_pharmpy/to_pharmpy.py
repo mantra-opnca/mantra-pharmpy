@@ -32,6 +32,7 @@ from pharmpy.model import (
 from .expr import mantra_ast_to_sympy
 from . import units
 from .iov import export_iov_block
+from .parameters import make_parameter
 from .version import ADAPTER_VERSION
 from .ir import MantraModelIR, load_mantra_ir, smallest_pivot_share
 
@@ -133,7 +134,7 @@ def to_pharmpy(
             lower = 0.0 if lower is None else lower
 
         param_objects.append(
-            Parameter(
+            make_parameter(
                 name=p.id,
                 init=p.value,
                 lower=lower,
@@ -294,7 +295,7 @@ def to_pharmpy(
                 omega_name = f"OMEGA_{eff}"
                 omega_names[(re_block.id, eff, eff)] = omega_name
                 param_objects.append(
-                    Parameter(
+                    make_parameter(
                         name=omega_name,
                         init=cov[position[eff]][position[eff]],
                         lower=0.0,
@@ -313,12 +314,12 @@ def to_pharmpy(
                     if i == j:
                         p_name = f"OMEGA_{first}"
                         param_objects.append(
-                            Parameter(name=p_name, init=cov[a][a], lower=0.0, fix=frozenset((first,)) in fixed)
+                            make_parameter(name=p_name, init=cov[a][a], lower=0.0, fix=frozenset((first,)) in fixed)
                         )
                     elif i < j:
                         p_name = f"OMEGA_{first}_{second}"
                         param_objects.append(
-                            Parameter(name=p_name, init=cov[a][b], fix=frozenset((first, second)) in fixed)
+                            make_parameter(name=p_name, init=cov[a][b], fix=frozenset((first, second)) in fixed)
                         )
                     else:
                         p_name = f"OMEGA_{second}_{first}"
@@ -873,7 +874,7 @@ def to_pharmpy(
         if lh.kind == "additive_normal":
             add_param = lh.properties.get("sigma_add", "SIGMA_ADD")
             eps_add_var = f"{add_param}_VAR"
-            param_objects.append(Parameter(name=eps_add_var, init=1.0, fix=True))
+            param_objects.append(make_parameter(name=eps_add_var, init=1.0, fix=True))
             rv_distributions.append(
                 NormalDistribution.create(eps_add_name, "ruv", 0, sympy.Symbol(eps_add_var))
             )
@@ -890,7 +891,7 @@ def to_pharmpy(
         elif lh.kind == "proportional_normal":
             prop_param = lh.properties.get("sigma_prop", "SIGMA_PROP")
             eps_prop_var = f"{prop_param}_VAR"
-            param_objects.append(Parameter(name=eps_prop_var, init=1.0, fix=True))
+            param_objects.append(make_parameter(name=eps_prop_var, init=1.0, fix=True))
             rv_distributions.append(
                 NormalDistribution.create(eps_prop_name, "ruv", 0, sympy.Symbol(eps_prop_var))
             )
@@ -909,8 +910,8 @@ def to_pharmpy(
             prop_param = lh.properties.get("sigma_prop", "SIGMA_PROP")
             eps_add_var = f"{add_param}_VAR"
             eps_prop_var = f"{prop_param}_VAR"
-            param_objects.append(Parameter(name=eps_add_var, init=1.0, fix=True))
-            param_objects.append(Parameter(name=eps_prop_var, init=1.0, fix=True))
+            param_objects.append(make_parameter(name=eps_add_var, init=1.0, fix=True))
+            param_objects.append(make_parameter(name=eps_prop_var, init=1.0, fix=True))
             rv_distributions.append(
                 NormalDistribution.create(eps_add_name, "ruv", 0, sympy.Symbol(eps_add_var))
             )
@@ -934,7 +935,7 @@ def to_pharmpy(
         elif lh.kind == "log_normal":
             sig_param = lh.properties["sigma_log"]
             eps_var = f"{sig_param}_VAR"
-            param_objects.append(Parameter(name=eps_var, init=1.0, fix=True))
+            param_objects.append(make_parameter(name=eps_var, init=1.0, fix=True))
             rv_distributions.append(
                 NormalDistribution.create(eps_name, "ruv", 0, sympy.Symbol(eps_var))
             )

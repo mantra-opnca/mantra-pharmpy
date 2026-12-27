@@ -15,6 +15,8 @@ from .adapter import (
 )
 from .data import bind, propose_binding
 from .errors import TranslationRefused
+from .code_export import export_code
+from .search import expand_search_space
 
 
 def _resolve_output(positional: Path | None, flag: Path | None, flag_name: str = "output") -> Path:
@@ -167,6 +169,46 @@ def _propose_binding(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export_code(args: argparse.Namespace) -> int:
+    """Write model text that passed its checks, and the report always."""
+    held = json.loads(args.held_request.read_text()) if args.held_request else None
+    try:
+        code, report = export_code(json.loads(args.model.read_text()), args.target, held_request=held)
+    except ValueError as error:
+        if args.report and getattr(error, "certificate", None):
+            _write_json(args.report, error.certificate)
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    args.output.write_text(code)
+    if args.report:
+        _write_json(args.report, report)
+    if report["status"] != "read_back":
+        print(f"note: {report['status']}: {report['notes'][-1]}", file=sys.stderr)
+    return 0
+
+
+def _expand_search(args: argparse.Namespace) -> int:
+    """Write a package per translated candidate and a manifest of every candidate."""
+
+    def option(path: Path | None) -> Any:
+        return json.loads(path.read_text()) if path else None
+
+    try:
+        packages, manifest = expand_search_space(
+            _read_pharmpy_model(args.model), args.mfl,
+            unit_overrides=option(args.units), covariates=option(args.covariates),
+        )
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    args.output_directory.mkdir(parents=True, exist_ok=True)
+    for name, package in packages.items():
+        _write_json(args.output_directory / f"{name}.model.json", package)
+    _write_json(args.output_directory / "manifest.json", manifest)
+    print(json.dumps(manifest["counts"]), file=sys.stderr)
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="mantra-pharmpy")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -258,6 +300,22 @@ def main() -> int:
     binding.add_argument("--events-output", type=Path, default=None, help="Bind too, and write the event document")
 
     # fingerprint
+    code = subparsers.add_parser("export-code", help="Write a package as NONMEM, nlmixr2 or rxode2 text")
+    code.add_argument("model", type=Path, help="MANTRA model package")
+    code.add_argument("--target", required=True, choices=["nonmem", "nlmixr", "rxode"])
+    code.add_argument("--held-request", type=Path, help="mantra.held-parameter-request/v1alpha1 document")
+    code.add_argument("--output", type=Path, required=True)
+    code.add_argument("--report", type=Path, help="Where to write the checks made and the renamed parameters")
+
+    search = subparsers.add_parser(
+        "expand-search", help="Translate every structural candidate of a PharmPy search space, without ranking"
+    )
+    search.add_argument("model", type=Path, help="PharmPy model or NONMEM control stream")
+    search.add_argument("--mfl", required=True, help="Search space, for example 'ABSORPTION([FO,ZO]);PERIPHERALS(0..1)'")
+    search.add_argument("--units", type=Path, help="Units, as for import-model; name every candidate's parameters")
+    search.add_argument("--covariates", type=Path, help="Covariate declarations, as for import-model")
+    search.add_argument("--output-directory", type=Path, required=True)
+
     fp_parser = subparsers.add_parser("fingerprint")
     fp_parser.add_argument("model", type=Path, help="MANTRA model JSON file")
     fp_parser.add_argument("--dose", type=float, default=100.0, help="Administered dose amount")
@@ -337,6 +395,12 @@ def main() -> int:
 
     elif args.command == "propose-binding":
         return _propose_binding(args)
+
+    elif args.command == "export-code":
+        return _export_code(args)
+
+    elif args.command == "expand-search":
+        return _expand_search(args)
 
     elif args.command == "fingerprint":
         package = json.loads(args.model.read_text())

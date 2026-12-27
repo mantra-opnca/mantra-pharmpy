@@ -33,6 +33,7 @@ from pharmpy.model import (
     Parameter,
 )
 
+from .parameters import make_parameter
 from .ir import (
     RandomEffectBlockIR,
     covariance_from_lower,
@@ -985,7 +986,7 @@ def export_iov_block(
             omega_name = f"OMEGA_IOV_{eff}"
             omega_names[(re_block.id, eff, eff)] = omega_name
             param_objects.append(
-                Parameter(
+                make_parameter(
                     name=omega_name,
                     init=cov[position[eff]][position[eff]],
                     lower=0.0,
@@ -1002,7 +1003,7 @@ def export_iov_block(
                     if i == j:
                         p_name = f"OMEGA_IOV_{first}"
                         param_objects.append(
-                            Parameter(
+                            make_parameter(
                                 name=p_name,
                                 init=cov[a][a],
                                 lower=0.0,
@@ -1012,7 +1013,7 @@ def export_iov_block(
                     elif i < j:
                         p_name = f"OMEGA_IOV_{first}_{second}"
                         param_objects.append(
-                            Parameter(
+                            make_parameter(
                                 name=p_name,
                                 init=cov[a][b],
                                 fix=frozenset((first, second)) in fixed,
