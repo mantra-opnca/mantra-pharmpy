@@ -501,6 +501,18 @@
               "tests": [
                 "test_data_binding::test_moxo_rows_that_reset_or_assume_steady_state_are_refused"
               ]
+            },
+            "prediction": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_moxo_occasions"
+              ]
+            },
+            "observation law": {
+              "state": "exact",
+              "tests": [
+                "test_external_import::test_moxo_occasions"
+              ]
             }
           }
         },

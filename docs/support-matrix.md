@@ -32,7 +32,7 @@ NONMEM text is read back and compared, but NONMEM has not been run on it.
 | `pheno`: covariates and a branch on `APGR` | exact | exact | exact | exact | exact | exact |  |  | exact |
 | Time-varying covariate |  | exact | exact | exact | exact | exact |  |  |  |
 | Two dependent variables with `DVID` |  | exact | exact |  | exact | exact |  |  |  |
-| `moxo`: two occasions | exact | exact | exact | refused |  |  |  |  |  |
+| `moxo`: two occasions | exact | exact | exact | refused | exact | exact |  |  |  |
 | `IPRED = 0` guard in an error model |  | rewrite |  |  |  |  |  |  |  |
 | Any other branch in an error model |  | refused |  |  |  |  |  |  |  |
 | Residual variance held as a standard deviation |  | rewrite |  |  |  |  |  |  |  |

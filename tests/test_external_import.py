@@ -248,16 +248,47 @@ def test_two_dependent_variables_without_metadata(tmp_path):
 
 
 def test_moxo_occasions(tmp_path):
-    """Two occasions, indicator coding, a lag. The import's own verification compares the equations
-    on every occasion. MANTRA's predictions are not compared here: `evaluate-point` is single-level."""
+    """Two occasions, indicator coding, a lag. MANTRA's likelihood at its own conditional modes, which
+    differ by occasion, against the reference at the same effects."""
     model = pm.load_example_model("moxo")
     units = {"POP_CL": "L/h", "POP_V": "L", "POP_KA": "1/h", "LAG": "h", "SIGMA_1_1": "1", "CL": "L/h", "V": "L",
              "KA": "1/h", "ALAG1": "h", "K": "1/h", "S2": "L", "endpoints.DV": "mg/L"}
     package, certificate = from_pharmpy(model, unit_overrides=units)
     assert certificate["status"] == "verified", certificate["entries"]
-    assert certificate["occasion_binding"]["column"] == "VISI"
-    assert certificate["occasion_binding"]["categories"] in (["3", "8"], [3, 8])
-    assert [len(b["effects"]) for b in package["scientific_model"]["random_effects"]] == [3, 2]
+    binding = certificate["occasion_binding"]
+    assert binding["column"] == "VISI" and list(map(str, binding["categories"])) == ["3", "8"]
+    blocks = package["scientific_model"]["random_effects"]
+    assert [len(b["effects"]) for b in blocks] == [3, 2]
+
+    records, observed = [], []
+    for start, visit, scale in ((0.0, "3", 1.0), (24.0, "8", 1.4)):
+        records.append({"time": start, "order": 1, "kind": "series_event", "series": binding["series_id"], "value": visit})
+        records.append({"time": start, "order": 2, "kind": "dose", "amount": 200.0,
+                        "administration": certificate["administration_binding"][0]["administration"]})
+        for after, value in ((0.5, 0.4), (2.0, 1.1), (8.0, 0.7), (20.0, 0.2)):
+            records.append({"time": start + after, "order": None, "kind": "observation", "value": value * scale})
+            observed.append((start + after, value * scale, float(visit)))
+    records = [{"subject": "1", "source_row": i, **r} for i, r in enumerate(records)]
+    events = {"schema_version": "mantra.events/v1alpha5",
+              "units": {"time": "h", "amount": "mg", "concentration": "mg/L"},
+              "series": [binding["events_series_declaration"]], "records": records}
+    (tmp_path / "model.json").write_text(json.dumps(package))
+    (tmp_path / "events.json").write_text(json.dumps(events))
+    run_mantra("evaluate-population", tmp_path / "model.json", tmp_path / "events.json", "--output", tmp_path / "out.json")
+    subject = json.loads((tmp_path / "out.json").read_text())["subjects"][0]
+    mode = subject["mode"]
+    first, second = mode[3:5], mode[5:7]
+    assert max(abs(a - b) for a, b in zip(first, second)) > 0.01  # the occasions are told apart
+    etas = dict(zip([f"ETA_{i}" for i in range(1, 8)], [*mode[:3], first[0], second[0], first[1], second[1]]))
+    reference = Reference(model, {}, etas)
+    # The occasion changes just after 24 h, so the interval before it keeps the first occasion's effects.
+    rows = [(24.0, {"VISI": 3.0}), (48.0, {"VISI": 8.0})]
+    states = reference.predictions(rows, [(0.0, "DEPOT", 200.0), (24.0, "DEPOT", 200.0)], [t for t, _, _ in observed])
+    expected = prior_nll(mode[:3], blocks[0]["covariance"])
+    expected += sum(prior_nll(kappa, blocks[1]["covariance"]) for kappa in (first, second))
+    expected += sum(normal_nll(value, *reference.law(state, {"VISI": visit}, time))
+                    for state, (time, value, visit) in zip(states, observed))
+    assert subject["conditional_nll"] == pytest.approx(expected, rel=1e-5)
 
 
 def test_a_linearized_model_is_refused_by_name():
