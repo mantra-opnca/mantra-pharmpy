@@ -440,6 +440,8 @@ def _translate(
     if len({e.id for e in endpoints}) != len(endpoints):
         raise Refusal("endpoints", "two dependent variables would have one endpoint id")
     certificate["endpoint_binding"] = dvid_rows
+    # What the source's residual parameter is, where MANTRA holds a standard deviation.
+    certificate["parameter_scales"] = {name: kind for name, (_, kind) in usage.items()}
     certificate["administration_binding"] = structure.administration
 
     # 8. Parameters

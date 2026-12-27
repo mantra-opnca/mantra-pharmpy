@@ -248,8 +248,8 @@ def test_two_dependent_variables_without_metadata(tmp_path):
 
 
 def test_moxo_occasions(tmp_path):
-    """Two occasions, indicator coding, a lag. `evaluate-point` is single-level, so MANTRA's
-    predictions are compared at zero random effects; the selector itself is in the certificate."""
+    """Two occasions, indicator coding, a lag. The import's own verification compares the equations
+    on every occasion. MANTRA's predictions are not compared here: `evaluate-point` is single-level."""
     model = pm.load_example_model("moxo")
     units = {"POP_CL": "L/h", "POP_V": "L", "POP_KA": "1/h", "LAG": "h", "SIGMA_1_1": "1", "CL": "L/h", "V": "L",
              "KA": "1/h", "ALAG1": "h", "K": "1/h", "S2": "L", "endpoints.DV": "mg/L"}
