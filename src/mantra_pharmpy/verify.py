@@ -410,7 +410,7 @@ def compile_check(package: str) -> tuple[bool | None, str]:
         return None, f"not compiled: {error}"
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "model.json"
-        path.write_text(package)
+        path.write_bytes(package.encode())
         try:
             done = subprocess.run([*command, "inspect-model", str(path)], capture_output=True, text=True)
         except OSError as error:

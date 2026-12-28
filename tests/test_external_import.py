@@ -24,9 +24,9 @@ PHENO = {
 
 
 def from_text(tmp_path, text, data="ID,TIME,AMT,DV,WGT\n1,0,100,0,70\n1,1,0,4,70\n"):
-    (tmp_path / "d.csv").write_text(data)
+    (tmp_path / "d.csv").write_bytes(data.encode())
     path = tmp_path / "m.mod"
-    path.write_text(text)
+    path.write_bytes(text.encode())
     return pm.read_model(path)
 
 
@@ -76,13 +76,13 @@ def check(tmp_path, model, *, units, doses, times, rows=None, covariates=None, i
     source = {p.name: float(p.init) * (moved if p.name not in {str(s) for d in model.random_variables for s in d.free_symbols} else 1.0)
               for p in model.parameters}
     point_parameters = {p["id"]: p["value"] * (1.0 if p["id"] in residuals else moved) for p in scientific["parameters"]}
-    (tmp_path / "model.json").write_text(json.dumps(package))
-    (tmp_path / "events.json").write_text(json.dumps(events))
+    (tmp_path / "model.json").write_bytes(json.dumps(package).encode())
+    (tmp_path / "events.json").write_bytes(json.dumps(events).encode())
     for eta in etas:
         vector = [eta * (-1) ** i for i in range(len(effects))]
         point = {"schema_version": "mantra.evaluation-point/v1alpha1", "parameters": point_parameters,
                  "eta": {subject: vector for subject, _, _ in subjects}}
-        (tmp_path / "point.json").write_text(json.dumps(point))
+        (tmp_path / "point.json").write_bytes(json.dumps(point).encode())
         out = json.loads(run_mantra("evaluate-point", tmp_path / "model.json", tmp_path / "events.json",
                                     "--point", tmp_path / "point.json", "--chart", "natural").stdout)
         got = {s["subject"]: s["conditional_nll"] for s in out["subjects"]}
@@ -272,8 +272,8 @@ def test_moxo_occasions(tmp_path):
     events = {"schema_version": "mantra.events/v1alpha5",
               "units": {"time": "h", "amount": "mg", "concentration": "mg/L"},
               "series": [binding["events_series_declaration"]], "records": records}
-    (tmp_path / "model.json").write_text(json.dumps(package))
-    (tmp_path / "events.json").write_text(json.dumps(events))
+    (tmp_path / "model.json").write_bytes(json.dumps(package).encode())
+    (tmp_path / "events.json").write_bytes(json.dumps(events).encode())
     run_mantra("evaluate-population", tmp_path / "model.json", tmp_path / "events.json", "--output", tmp_path / "out.json")
     subject = json.loads((tmp_path / "out.json").read_text())["subjects"][0]
     mode = subject["mode"]

@@ -179,7 +179,7 @@ def _export_code(args: argparse.Namespace) -> int:
             _write_json(args.report, error.certificate)
         print(f"error: {error}", file=sys.stderr)
         return 1
-    args.output.write_text(code)
+    args.output.write_bytes(code.encode())
     if args.report:
         _write_json(args.report, report)
     if report["status"] != "read_back":

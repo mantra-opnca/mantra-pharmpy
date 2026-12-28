@@ -40,9 +40,9 @@ UNITS = {
 
 
 def control(directory, error="IPRED=F\nY=IPRED*(1+EPS(1))", s1="V"):
-    (directory / "simple.csv").write_text("ID,TIME,AMT,DV\n1,0,100,0\n1,1,0,4\n")
+    (directory / "simple.csv").write_bytes("ID,TIME,AMT,DV\n1,0,100,0\n1,1,0,4\n".encode())
     path = directory / "simple.mod"
-    path.write_text(CONTROL.format(error=error, s1=s1))
+    path.write_bytes(CONTROL.format(error=error, s1=s1).encode())
     return path
 
 
@@ -62,8 +62,8 @@ def simulate(package, directory, times, dose=100.0, administration="iv", **field
     ]
     events = {"schema_version": "mantra.events/v1alpha5",
               "units": {"time": "h", "amount": "mg", "concentration": "mg/L"}, "records": records}
-    (directory / "m.json").write_text(json.dumps(package))
-    (directory / "e.json").write_text(json.dumps(events))
+    (directory / "m.json").write_bytes(json.dumps(package).encode())
+    (directory / "e.json").write_bytes(json.dumps(events).encode())
     rows = json.loads(run_mantra("simulate", directory / "m.json", directory / "e.json").stdout)
     return [r["prediction"] for r in rows if r["record_state"] == "observed"]
 
@@ -418,6 +418,6 @@ def test_cli_refusal_writes_the_certificate_only(tmp_path):
 
 def test_cli_with_units_writes_a_verified_package(tmp_path):
     source, units, out = control(tmp_path), tmp_path / "units.json", tmp_path / "out.json"
-    units.write_text(json.dumps(UNITS))
+    units.write_bytes(json.dumps(UNITS).encode())
     adapter_cli("import-model", source, "-o", out, "--units", units)
     run_mantra("inspect-model", out)

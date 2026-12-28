@@ -594,8 +594,8 @@ def bind(proposal: Proposal) -> tuple[dict[str, Any], dict[str, Any]]:
     command = units._command()
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
-        (folder / "source.csv").write_text(proposal.csv)
-        (folder / "profile.json").write_text(json.dumps(proposal.profile))
+        (folder / "source.csv").write_bytes(proposal.csv.encode())
+        (folder / "profile.json").write_bytes(json.dumps(proposal.profile).encode())
         done = subprocess.run(
             [*command, "bind-data", str(folder / "source.csv"), "--binding", str(folder / "profile.json"),
              "--output", str(folder / "events.json"), "--report-output", str(folder / "report.json")],
@@ -608,7 +608,7 @@ def bind(proposal: Proposal) -> tuple[dict[str, Any], dict[str, Any]]:
         restored = proposal.ledger["restored_series_values"]
         if restored:
             _restore_series_values(events, restored)
-            (folder / "events.json").write_text(json.dumps(events))
+            (folder / "events.json").write_bytes(json.dumps(events).encode())
             done = subprocess.run(
                 [*command, "validate-data", str(folder / "events.json")], capture_output=True, text=True
             )

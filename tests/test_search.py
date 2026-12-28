@@ -69,7 +69,7 @@ def test_command_line(tmp_path):
     from mantra_pharmpy.cli import _write_pharmpy_model
 
     _write_pharmpy_model(pm.create_basic_pk_model("oral"), tmp_path / "m.json")
-    (tmp_path / "units.json").write_text(json.dumps(UNITS))
+    (tmp_path / "units.json").write_bytes(json.dumps(UNITS).encode())
     run = adapter_cli("expand-search", tmp_path / "m.json", "--mfl", "PERIPHERALS(0..1)", "--units",
                       tmp_path / "units.json", "--output-directory", tmp_path / "out")
     assert run.returncode == 0, run.stderr

@@ -84,7 +84,7 @@ def main() -> int:
         found += [f"{t} did not pass in {report}" for t in sorted(cited(matrix) - passed(report))]
     page = DOCS / "support-matrix.md"
     if not found and not args.check:
-        page.write_text(render(matrix))
+        page.write_bytes(render(matrix).encode())
     elif not page.exists() or page.read_text() != render(matrix):
         found.append("docs/support-matrix.md is stale; run scripts/support_matrix.py")
     print("\n".join(found), file=sys.stderr)

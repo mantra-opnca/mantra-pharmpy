@@ -75,8 +75,8 @@ def test_r_text_gives_the_same_predictions_and_residual_error(tmp_path, name, ta
     package = package_of(name)
     code, report = export_code(package, target)
     assert report["status"] == "not_checked"
-    (tmp_path / "code.R").write_text(code)
-    (tmp_path / "driver.R").write_text(DRIVER)
+    (tmp_path / "code.R").write_bytes(code.encode())
+    (tmp_path / "driver.R").write_bytes(DRIVER.encode())
     model, _ = to_pharmpy(package)
     system = model.statements.ode_system
     dosed = [c for c in system.compartment_names if system.find_compartment(c).doses]
@@ -100,7 +100,7 @@ def test_r_text_gives_the_same_predictions_and_residual_error(tmp_path, name, ta
             noise = {v: float(i == unit) for i, v in enumerate(variances)}
         job = {"target": target, "code": str(tmp_path / "code.R"), "out": str(tmp_path / f"{label}.out"),
                "parameters": fixed | effects | noise, "events": events}
-        (tmp_path / f"{label}.json").write_text(json.dumps(job))
+        (tmp_path / f"{label}.json").write_bytes(json.dumps(job).encode())
         run = subprocess.run(["Rscript", str(tmp_path / "driver.R"), str(tmp_path / f"{label}.json")],
                              capture_output=True, text=True)
         assert run.returncode == 0, run.stderr
@@ -126,13 +126,13 @@ def test_r_text_gives_the_same_predictions_and_residual_error(tmp_path, name, ta
 
 def test_command_line(tmp_path):
     source = tmp_path / "model.json"
-    source.write_text(json.dumps(fixture("one_compartment_oral.model.json")))
+    source.write_bytes(json.dumps(fixture("one_compartment_oral.model.json")).encode())
     run = adapter_cli("export-code", source, "--target", "nonmem", "--output", tmp_path / "m.mod",
                       "--report", tmp_path / "report.json")
     assert run.returncode == 0, run.stderr
     assert "$SUBROUTINES ADVAN2" in (tmp_path / "m.mod").read_text()
     assert json.loads((tmp_path / "report.json").read_text())["status"] == "read_back"
-    source.write_text(json.dumps(fixture("one_compartment_iv_bolus_michaelis_menten.model.json")))
+    source.write_bytes(json.dumps(fixture("one_compartment_iv_bolus_michaelis_menten.model.json")).encode())
     run = adapter_cli("export-code", source, "--target", "nonmem", "--output", tmp_path / "no.mod",
                       "--report", tmp_path / "report.json", check=False)
     assert run.returncode == 1 and "nonmem writer" in run.stderr

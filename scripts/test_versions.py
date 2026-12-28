@@ -26,7 +26,7 @@ def main() -> int:
             command = ["uv", "run", "--isolated", "--project", str(ADAPTER), "--extra", "test", "--with",
                        f"pharmpy-core=={version}", "python", "-m", "pytest", "-q", "-n", str(workers),
                        "-p", "no:cacheprovider", f"--junitxml={report}", *(sys.argv[1:] or ["tests"])]
-            with log.open("w") as out:
+            with log.open("w", newline="\n") as out:
                 running.append((version, report, log, subprocess.Popen(
                     command, cwd=ADAPTER, env=environment, stdout=out, stderr=subprocess.STDOUT)))
         failed = False

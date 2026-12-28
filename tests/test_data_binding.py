@@ -34,8 +34,8 @@ VARYING = {"WGT": {"kind": "time_varying", "unit": "kg", "imputation": "step_bac
 
 
 def imported(tmp_path, rows, filters="", stream=STREAM):
-    (tmp_path / "d.csv").write_text("\n".join([HEAD, *rows]) + "\n")
-    (tmp_path / "m.mod").write_text(stream.replace("{filters}", filters))
+    (tmp_path / "d.csv").write_bytes(("\n".join([HEAD, *rows]) + "\n").encode())
+    (tmp_path / "m.mod").write_bytes(stream.replace("{filters}", filters).encode())
     model = pm.read_model(tmp_path / "m.mod")
     return model, from_pharmpy(model, unit_overrides=MODEL_UNITS, covariates=VARYING)
 
@@ -46,10 +46,10 @@ def compare_subjects(tmp_path, model, package, events, eta, covariates, toleranc
     omega = package["scientific_model"]["random_effects"][0]["covariance"]
     vector = [eta * (-1) ** i for i in range(len(effects))]
     subjects = sorted({r["subject"] for r in events["records"]})
-    (tmp_path / "model.json").write_text(json.dumps(package))
-    (tmp_path / "events.json").write_text(json.dumps(events))
-    (tmp_path / "point.json").write_text(json.dumps(
-        {"schema_version": "mantra.evaluation-point/v1alpha1", "eta": {s: vector for s in subjects}}))
+    (tmp_path / "model.json").write_bytes(json.dumps(package).encode())
+    (tmp_path / "events.json").write_bytes(json.dumps(events).encode())
+    (tmp_path / "point.json").write_bytes(json.dumps(
+        {"schema_version": "mantra.evaluation-point/v1alpha1", "eta": {s: vector for s in subjects}}).encode())
     out = json.loads(run_mantra("evaluate-point", tmp_path / "model.json", tmp_path / "events.json", "--point",
                                 tmp_path / "point.json", "--chart", "natural").stdout)
     got = {s["subject"]: s["conditional_nll"] for s in out["subjects"]}
@@ -193,7 +193,7 @@ def test_command_line(tmp_path):
     imported(tmp_path, ["1,0,100,0,1,1,0,0,0,1,0,70", "1,5,0,0,0,0,0,0,0,1,3,70"])
     for name, value in (("units", MODEL_UNITS), ("covariates", VARYING),
                         ("decisions", {"units": UNITS})):
-        (tmp_path / f"{name}.json").write_text(json.dumps(value))
+        (tmp_path / f"{name}.json").write_bytes(json.dumps(value).encode())
     path = tmp_path.joinpath
     adapter_cli("import-model", path("m.mod"), "-o", path("model.json"), "--units", path("units.json"),
                 "--covariates", path("covariates.json"), "--certificate", path("certificate.json"))

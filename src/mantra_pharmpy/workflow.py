@@ -85,7 +85,7 @@ class Mantra:
             def as_argument(value: Any, name: str) -> str:
                 if isinstance(value, (dict, list)):
                     path = folder / f"{name}.json"
-                    path.write_text(json.dumps(value))
+                    path.write_bytes(json.dumps(value).encode())
                     return str(path)
                 return str(value)
 
