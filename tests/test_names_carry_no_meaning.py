@@ -4,7 +4,6 @@ source under other names gives the same package, and a statement is recognized b
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 import sympy
@@ -14,9 +13,10 @@ from pharmpy.model import Assignment, Compartment, CompartmentalSystem, Compartm
 from mantra_pharmpy import from_pharmpy, to_pharmpy
 from mantra_pharmpy.accounting import intravenous_compartment, to_sympy
 from mantra_pharmpy.fingerprint import _eval_before_odes_env
+from support import ROOT
 from mantra_pharmpy.iov import strip_zeroed_iov_piecewise
 
-FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
+FIXTURES = ROOT / "fixtures"
 
 
 def exported(name: str):
