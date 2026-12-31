@@ -18,7 +18,7 @@ from mantra_pharmpy.to_pharmpy import to_pharmpy  # noqa: E402
 
 
 def _package(endpoint_unit: str | None = "mg/L") -> dict:
-    package = json.loads((ROOT / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((ROOT / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     if endpoint_unit is not None:
         package["scientific_model"]["endpoints"][0]["unit"] = {"symbol": endpoint_unit}
     return package
@@ -95,7 +95,7 @@ def test_volume_is_recognised_by_dimension():
 
 
 def _opioids() -> dict:
-    return json.loads((ROOT / "fixtures" / "opioids.unit-definitions.json").read_text())
+    return json.loads((ROOT / "fixtures" / "opioids.unit-definitions.json").read_text(encoding="utf-8"))
 
 
 def test_a_conversion_through_a_declared_definition_is_classified_and_never_accepted():

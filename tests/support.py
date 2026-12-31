@@ -16,18 +16,18 @@ ROOT = Path(os.environ.get("MANTRA_ROOT") or ADAPTER.parents[1])
 
 
 def fixture(name: str) -> dict:
-    return json.loads((ROOT / "fixtures" / name).read_text())
+    return json.loads((ROOT / "fixtures" / name).read_text(encoding="utf-8"))
 
 
 def mantra(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     from mantra_pharmpy.units import _command
 
-    return subprocess.run([*_command(), *map(str, args)], capture_output=True, text=True, check=check)
+    return subprocess.run([*_command(), *map(str, args)], capture_output=True, text=True, encoding="utf-8", check=check)
 
 
 def adapter_cli(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     """The adapter's CLI under the interpreter running the tests, whatever PharmPy it holds."""
     return subprocess.run(
         [sys.executable, "-m", "mantra_pharmpy.cli", *map(str, args)],
-        capture_output=True, text=True, check=check,
+        capture_output=True, text=True, encoding="utf-8", check=check,
     )

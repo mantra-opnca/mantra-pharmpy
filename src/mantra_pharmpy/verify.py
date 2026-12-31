@@ -415,7 +415,7 @@ def compile_check(package: str) -> tuple[bool | None, str]:
         path = Path(directory) / "model.json"
         path.write_bytes(package.encode())
         try:
-            done = subprocess.run([*command, "inspect-model", str(path)], capture_output=True, text=True)
+            done = subprocess.run([*command, "inspect-model", str(path)], capture_output=True, text=True, encoding="utf-8")
         except OSError as error:
             return None, f"not compiled: {error}"
     return (True, "") if done.returncode == 0 else (False, done.stderr.strip())

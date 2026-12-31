@@ -22,7 +22,7 @@ def test_cli_export_and_import_model_round_trip(tmp_path):
         "two_compartment_iv_bolus.model.json",
     ):
         model_path = root / "fixtures" / fname
-        orig_pkg = json.loads(model_path.read_text())
+        orig_pkg = json.loads(model_path.read_text(encoding="utf-8"))
         exported_mod = tmp_path / f"{model_path.stem}.mod"
         export_cert = tmp_path / f"{model_path.stem}.export-cert.json"
         imported_json = tmp_path / f"{model_path.stem}.imported.json"
@@ -37,7 +37,7 @@ def test_cli_export_and_import_model_round_trip(tmp_path):
             str(export_cert),
         )
         assert exported_mod.exists()
-        assert json.loads(export_cert.read_text())["accepted"] is True
+        assert json.loads(export_cert.read_text(encoding="utf-8"))["accepted"] is True
 
         _run_cli(
             "import-model",
@@ -48,8 +48,8 @@ def test_cli_export_and_import_model_round_trip(tmp_path):
             str(import_cert),
         )
         assert imported_json.exists()
-        assert json.loads(import_cert.read_text())["accepted"] is True
-        rebuilt_pkg = json.loads(imported_json.read_text())
+        assert json.loads(import_cert.read_text(encoding="utf-8"))["accepted"] is True
+        rebuilt_pkg = json.loads(imported_json.read_text(encoding="utf-8"))
         assert canonical_hash(rebuilt_pkg) == canonical_hash(orig_pkg)
 
 
@@ -82,7 +82,7 @@ def test_cli_export_and_import_model_with_held_request(tmp_path):
         str(held_out),
     )
     assert held_out.exists()
-    assert json.loads(held_out.read_text()) == held_req
+    assert json.loads(held_out.read_text(encoding="utf-8")) == held_req
 
 
 def test_cli_comma_separated_times_and_output_flags(tmp_path):
@@ -101,7 +101,7 @@ def test_cli_comma_separated_times_and_output_flags(tmp_path):
         "--certificate",
         str(out_cert),
     )
-    assert json.loads(out_cert.read_text())["accepted"] is True
+    assert json.loads(out_cert.read_text(encoding="utf-8"))["accepted"] is True
 
     res = _run_cli("fingerprint", str(model_path), "--dose", "100.0", "--times", "0.5,1.0,2.0,4.0")
     fp = json.loads(res.stdout)
@@ -133,7 +133,7 @@ def test_cli_iov_export_and_import_with_events_and_lossy_opt_in(tmp_path):
         "--certificate",
         str(export_cert),
     )
-    cert_data = json.loads(export_cert.read_text())
+    cert_data = json.loads(export_cert.read_text(encoding="utf-8"))
     assert cert_data["accepted"] is True
     assert cert_data["lossy_approved"] is True
     assert cert_data["occasion_binding"]["synthesized_occ"]["k_max"] == 2
@@ -155,6 +155,6 @@ def test_cli_iov_export_and_import_with_events_and_lossy_opt_in(tmp_path):
         "--certificate",
         str(import_cert),
     )
-    imp_cert_data = json.loads(import_cert.read_text())
+    imp_cert_data = json.loads(import_cert.read_text(encoding="utf-8"))
     assert imp_cert_data["accepted"] is True
     assert imp_cert_data["lossy_approved"] is True

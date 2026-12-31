@@ -21,7 +21,7 @@ from mantra_pharmpy import (
 
 def test_bounded_package_round_trip_is_accepted():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     envelope = export_envelope(package)
     rebuilt, certificate = import_envelope(envelope)
     assert rebuilt["scientific_model"] == package["scientific_model"]
@@ -34,7 +34,7 @@ def test_object_valued_domains_round_trip_through_the_ir():
     from mantra_pharmpy.ir import dump_mantra_ir, load_mantra_ir
 
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     parameters[1]["domain"] = {"greater_than": {"lower": 5.0}}
     parameters[2]["domain"] = {"bounded": {"lower": 0.01, "upper": 10.0}}
@@ -50,7 +50,7 @@ def test_pharmpy_fix_round_trips_as_a_companion_held_parameter_request():
     import pharmpy.modeling as pm
 
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(package)
     fixed_model = pm.fix_parameters(model, ["V"])
     assert [p.fix for p in fixed_model.parameters if p.name == "V"] == [True]
@@ -83,7 +83,7 @@ def test_pharmpy_fix_round_trips_as_a_companion_held_parameter_request():
 
 def test_no_fixed_parameters_means_no_companion_held_request():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(package)
     reconstructed, cert = from_pharmpy(model)
     assert cert["held_parameter_request"] is None
@@ -93,7 +93,7 @@ def test_no_fixed_parameters_means_no_companion_held_request():
 
 def test_to_pharmpy_builds_real_model_object():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, cert = to_pharmpy(package)
     assert isinstance(model, pmm.Model)
     assert cert["accepted"] is True
@@ -119,7 +119,7 @@ def test_all_routes_and_mammillary_round_trip_exact_hash():
         pkg_path = root / "fixtures" / f_name
         if not pkg_path.exists():
             continue
-        pkg = json.loads(pkg_path.read_text())
+        pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
         h_orig = canonical_hash(pkg["scientific_model"])
 
         model, cert = to_pharmpy(pkg)
@@ -135,7 +135,7 @@ def test_all_routes_and_mammillary_round_trip_exact_hash():
 
 def test_all_residual_error_models():
     root = ROOT
-    base_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    base_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
 
     for err_kind in ["additive_normal", "proportional_normal", "combined_normal", "log_normal"]:
         pkg = json.loads(json.dumps(base_pkg))
@@ -168,7 +168,7 @@ def test_cross_runtime_prediction_fingerprint_matches_mantra():
     pkg_path = root / "fixtures" / "one_compartment_oral.model.json"
     events_path = root / "fixtures" / "one_compartment_oral.events.json"
 
-    pkg = json.loads(pkg_path.read_text())
+    pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     model, _ = to_pharmpy(pkg)
 
     # Run MANTRA simulation
@@ -193,7 +193,7 @@ def test_cross_runtime_prediction_fingerprint_matches_mantra():
 
 def test_unsupported_route_stops_translation():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     package["scientific_model"]["components"][0]["administration"] = "two_compartment_magic"
     try:
         export_envelope(package)
@@ -207,7 +207,7 @@ def test_library_distribution_likelihood_stops_translation():
     """Issue #82: a Stan-named `distribution` likelihood has no PharmPy equivalent, so translation
     must stop with an explicit unsupported error rather than emit a lossy Gaussian model."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -230,7 +230,7 @@ def test_mixed_likelihood_stops_translation():
     """Issue #82, stage 5: a `mixed_likelihood` (inflation, hurdle, CUB) has no PharmPy equivalent, so
     translation must stop with an explicit unsupported error rather than emit a Gaussian model."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -253,7 +253,7 @@ def test_observed_lag_likelihood_stops_translation():
     has no PharmPy equivalent, so translation must stop with an explicit unsupported error rather
     than emit a model that ignores the lag."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     branch = {"kind": "distribution", "family": "bernoulli", "parameters": {"theta": {"prediction": {"link": "logit"}}}}
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
         "kind": "observed_lag_likelihood",
@@ -273,7 +273,7 @@ def test_hidden_markov_likelihood_stops_translation():
     algorithm) has no PharmPy equivalent, so translation must stop with an explicit unsupported
     error rather than emit a model with a single fixed observation distribution."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     emission = {"kind": "distribution", "family": "poisson", "parameters": {"lambda": {"prediction": {"link": "identity"}}}}
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
         "kind": "hidden_markov_likelihood",
@@ -296,7 +296,7 @@ def test_power_normal_stops_translation():
     """Issue #188: `power_normal` has no PharmPy equivalent construct, so translation must stop
     with an explicit unsupported error rather than silently falling back to a Gaussian model."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -317,7 +317,7 @@ def test_combined_sd_normal_stops_translation():
     equivalent construct, so translation must stop with an explicit unsupported error rather
     than silently falling back to `combined_normal`'s variance-additive formula."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -338,7 +338,7 @@ def test_transform_both_sides_stops_translation():
     translation must stop with an explicit unsupported error rather than silently falling back
     to a Gaussian model on the untransformed scale."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -359,7 +359,7 @@ def test_sample_size_scaled_stops_translation():
     construct, so translation must stop with an explicit unsupported error rather than silently
     falling back to the unscaled error model."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -381,7 +381,7 @@ def test_aggregate_likelihood_stops_translation():
     that scores the record's value would drop the rest of the joint density -- so translation must
     stop with an explicit unsupported error."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -407,7 +407,7 @@ def test_mbma_truncated_summary_stops_translation():
     jointly with the censored count. PharmPy has no equivalent, and translating it as the
     underlying error model would drop both the truncation and the count factor."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -429,7 +429,7 @@ def test_mbma_order_statistic_summary_stops_translation():
     joint order-statistic density. PharmPy has no equivalent, and translating it as the underlying
     error model would silently turn order statistics back into individual observations."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     parameters = package["scientific_model"]["parameters"]
     residual = next(p["id"] for p in parameters if p["role"] == "residual")
     package["scientific_model"]["endpoints"][0]["likelihood"] = {
@@ -452,7 +452,7 @@ def test_mbma_order_statistic_summary_stops_translation():
 
 def test_occasion_level_block_without_categories_or_malformed_rule_stops_export():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     bad_pkg = json.loads(json.dumps(package))
     bad_pkg["scientific_model"]["random_effects"].append(
         {
@@ -516,7 +516,7 @@ def test_occasion_level_block_without_categories_or_malformed_rule_stops_export(
 
 def test_initial_state_stops_export():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_iv_initial_state.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_iv_initial_state.model.json").read_text(encoding="utf-8"))
     try:
         to_pharmpy(package)
     except ValueError as error:
@@ -532,7 +532,7 @@ def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
     from pharmpy.model import NormalDistribution, Parameter, Parameters, RandomVariables
 
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(package)
     dataset = pd.DataFrame(
         {
@@ -595,7 +595,7 @@ def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
 
 def test_unsupported_expression_stops_translation():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     package["scientific_model"]["individual_parameters"][0]["expression"] = {
         "op": "black_box_magic",
         "value": 4.0,
@@ -610,7 +610,7 @@ def test_unsupported_expression_stops_translation():
 
 def test_linear_algebra_node_is_an_explicit_unsupported_in_the_adapter():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     one = {"op": "constant", "value": 1.0}
     package["scientific_model"]["individual_parameters"][0]["expression"] = {
         "op": "linear_algebra",
@@ -625,7 +625,7 @@ def test_linear_algebra_node_is_an_explicit_unsupported_in_the_adapter():
 def test_a_network_is_refused_by_name_in_the_adapter():
     # Issue #56: a declared network and a call of one are refused by name, never dropped.
     root = ROOT
-    package = json.loads((root / "fixtures" / "neural_covariate.model.json").read_text())
+    package = json.loads((root / "fixtures" / "neural_covariate.model.json").read_text(encoding="utf-8"))
     with pytest.raises(ValueError, match="unsupported scientific-model field.*networks"):
         to_pharmpy(package)
     del package["scientific_model"]["networks"]
@@ -635,7 +635,7 @@ def test_a_network_is_refused_by_name_in_the_adapter():
 
 def test_rfc8785_shared_golden_vector():
     root = ROOT
-    vector = json.loads((root / "fixtures" / "canonical-json.golden.json").read_text())
+    vector = json.loads((root / "fixtures" / "canonical-json.golden.json").read_text(encoding="utf-8"))
     assert canonical_bytes(vector["input"]).decode() == vector["canonical"]
     assert canonical_hash(vector["input"]) == vector["sha256"]
 
@@ -650,14 +650,14 @@ def test_cli_commands_and_fingerprint(tmp_path):
     # 1. export-envelope
     res = adapter_cli("export-envelope", str(model_path), str(env_path))
     assert env_path.exists()
-    env_data = json.loads(env_path.read_text())
+    env_data = json.loads(env_path.read_text(encoding="utf-8"))
     assert env_data["execution_evidence"] == "real_model_object_constructed"
 
     # 2. import-envelope
     res = adapter_cli("import-envelope", str(env_path), str(rebuilt_path), str(cert_path))
     assert rebuilt_path.exists()
     assert cert_path.exists()
-    cert_data = json.loads(cert_path.read_text())
+    cert_data = json.loads(cert_path.read_text(encoding="utf-8"))
     assert cert_data["accepted"] is True
 
     # 3. fingerprint
@@ -675,7 +675,7 @@ def test_cli_commands_and_fingerprint(tmp_path):
 def _two_assay_package():
     """The oral one-compartment fixture observed by two assays of one analyte."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     package["scientific_model"]["endpoints"] = [
         {
             "id": "ASSAY_A",
@@ -787,7 +787,7 @@ def test_two_endpoints_export_one_dependent_variable_each_and_round_trip_exactly
 
 def test_single_endpoint_export_is_unchanged_by_multi_endpoint_support():
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, certificate = to_pharmpy(package)
     assert {str(k): v for k, v in model.dependent_variables.items()} == {"Y": 1}
     assert "DVID" not in [column.name for column in model.datainfo]
@@ -904,7 +904,7 @@ def _leaf_package():
     """The oral fixture with a dense IIV block whose `CL_i`/`V_i` read covariance cells and a
     residual parameter (issue #97)."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model = package["scientific_model"]
     block = model["random_effects"][0]
     block["covariance"] = [[0.055, 0.01, 0.0], [0.01, 0.028, 0.0], [0.0, 0.0, 0.075]]
@@ -1042,7 +1042,7 @@ def test_dose_route_set_stops_export_instead_of_defaulting_to_iv_bolus():
     """Issue #259: a `routes` model has no `administration`; the exporter used to read a missing
     one as `iv_bolus` and silently export the wrong dose type. It must stop, and say why."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_multi_route.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_multi_route.model.json").read_text(encoding="utf-8"))
     try:
         to_pharmpy(package)
     except ValueError as error:
@@ -1069,7 +1069,7 @@ def test_dose_route_sets_of_every_kernel_stop_export():
         ("generic_ode_multi_route.model.json", "unsupported generic_ode dosing"),
         ("generic_ode_multi_route_transit.model.json", "unsupported generic_ode dosing"),
     ]:
-        package = json.loads((root / "fixtures" / fixture).read_text())
+        package = json.loads((root / "fixtures" / fixture).read_text(encoding="utf-8"))
         try:
             to_pharmpy(package)
         except ValueError as error:
@@ -1083,16 +1083,16 @@ def test_complex_administration_and_depot_release_stop_export():
     unknown dosing mode or depot field is refused, never exported as an undosed central."""
     root = ROOT
     complex_package = json.loads(
-        (root / "fixtures" / "mammillary_complex_transit_late_depot.model.json").read_text()
+        (root / "fixtures" / "mammillary_complex_transit_late_depot.model.json").read_text(encoding="utf-8")
     )
     released = json.loads(
-        (root / "fixtures" / "mammillary_multi_depot_absorption.model.json").read_text()
+        (root / "fixtures" / "mammillary_multi_depot_absorption.model.json").read_text(encoding="utf-8")
     )
     released["scientific_model"]["components"][0]["dosing"]["depots"][0]["release"] = {
         "duration": {"source": "literal", "value": 2.0}
     }
     unknown = json.loads(
-        (root / "fixtures" / "mammillary_multi_depot_absorption.model.json").read_text()
+        (root / "fixtures" / "mammillary_multi_depot_absorption.model.json").read_text(encoding="utf-8")
     )
     unknown["scientific_model"]["components"][0]["dosing"] = {"mode": "someday"}
     for package, needle in [
@@ -1129,7 +1129,7 @@ def test_factor_declared_covariance_round_trips_through_the_ir_as_declared():
     from mantra_pharmpy.ir import dump_mantra_ir, load_mantra_ir
 
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     n = len(package["scientific_model"]["random_effects"][0]["effects"])
     lower = [[0.3 if i == j else (0.05 if j < i else 0.0) for j in range(n)] for i in range(n)]
     for keep_matrix in (False, True):
@@ -1148,7 +1148,7 @@ def test_factor_declared_covariance_exports_as_its_product_and_names_the_rewrite
     """PharmPy holds a covariance by its cells: a factor is exported as its product, the
     certificate says so, and the envelope still carries the package as it was declared."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     effects = package["scientific_model"]["random_effects"][0]["effects"]
     n = len(effects)
     lower = [[0.3 if i == j else (0.05 if j < i else 0.0) for j in range(n)] for i in range(n)]
@@ -1172,7 +1172,7 @@ def test_a_covariance_factor_its_cells_cannot_hold_stops_export():
     """A pivot of `1e-9` beside an off-diagonal of `0.05` is `4e-16` of its variance: the cells of
     the product are those of a singular matrix. That is a different model, and export stops."""
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     n = len(package["scientific_model"]["random_effects"][0]["effects"])
     if n < 2:
         pytest.skip("needs a block of at least two effects")
@@ -1186,7 +1186,7 @@ def test_a_covariance_factor_its_cells_cannot_hold_stops_export():
 
 def _oral_package():
     root = ROOT
-    return json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    return json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
 
 
 def test_a_block_diagonal_structure_exports_one_distribution_per_group_and_round_trips():
@@ -1251,7 +1251,7 @@ def test_a_scientific_model_field_the_adapter_does_not_translate_is_refused():
 def test_a_frem_package_is_refused_by_name():
     # Issue #212: the exact joint covariate density has no PharmPy translation.
     root = ROOT
-    package = json.loads((root / "fixtures/frem/one_compartment_oral_frem.model.json").read_text())
+    package = json.loads((root / "fixtures/frem/one_compartment_oral_frem.model.json").read_text(encoding="utf-8"))
     with pytest.raises(ValueError, match="FREM model package"):
         to_pharmpy(package)
 
@@ -1263,7 +1263,7 @@ def _with_time_in_clearance(unit):
     from pharmpy.model import Assignment, Parameter
 
     root = ROOT
-    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    package = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model = to_pharmpy(package)
     model = model[0] if isinstance(model, tuple) else model
     statements = []
@@ -1318,7 +1318,7 @@ def test_an_unknown_symbol_stops_translation_instead_of_becoming_a_parameter():
 def _cell_package():
     root = ROOT
     path = root / "validation" / "parameter_holding" / "fixtures" / "cell_initial.model.json"
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _held(*targets):
@@ -1393,7 +1393,7 @@ def test_fixed_variances_joined_through_a_partial_set_of_fixed_covariances_are_r
 
 def _series_change_iov_package(sharing_mode: str = "pooled_by_key") -> dict:
     root = ROOT
-    pkg = json.loads((root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text())
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text(encoding="utf-8"))
     sharing = (
         {
             "mode": "pooled_by_key",
@@ -1416,8 +1416,8 @@ def test_iov_series_change_pooled_and_independent_round_trip():
     """Issue #172 (RQ1-RQ4): `series_change` with `pooled_by_key` is `exact`, while `independent`
     verified against `events` with no revisited series values is `equivalent_rewrite`."""
     root = ROOT
-    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text())
-    binding = json.loads((root / "fixtures" / "one_compartment_oral_iov.binding.json").read_text())
+    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text(encoding="utf-8"))
+    binding = json.loads((root / "fixtures" / "one_compartment_oral_iov.binding.json").read_text(encoding="utf-8"))
 
     # 1. pooled_by_key with data_binding and events -> exact
     pkg_pooled = _series_change_iov_package("pooled_by_key")
@@ -1541,9 +1541,9 @@ def test_iov_lossy_synthesized_occ_opt_in_and_default_refusal():
     when `allow_lossy_iov=True` with `events` (`class: lossy`, `lossy_approved: True`)."""
     root = ROOT
     form_pkg = json.loads(
-        (root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text()
+        (root / "fixtures" / "one_compartment_oral_iov_formulation.model.json").read_text(encoding="utf-8")
     )
-    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text())
+    events = json.loads((root / "fixtures" / "one_compartment_oral_iov.events.json").read_text(encoding="utf-8"))
 
     # 1. Refused by default when allow_lossy_iov=False
     with pytest.raises(ValueError, match="allow_lossy_iov=True"):

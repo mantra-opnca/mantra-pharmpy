@@ -12,5 +12,5 @@ except PackageNotFoundError:  # imported from a source tree that was never insta
     from pathlib import Path
 
     ADAPTER_VERSION = tomllib.loads(
-        (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
+        (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
     )["project"]["version"]

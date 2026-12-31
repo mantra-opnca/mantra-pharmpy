@@ -94,8 +94,8 @@ def test_a_covariance_that_is_not_qualified_is_not_passed_on(pheno, changes, why
 
 
 def test_a_fit_stopped_early_is_not_successful():
-    package = json.loads((ROOT / "validation/basic/fixtures/simple_initial.model.json").read_text())
-    events = json.loads((ROOT / "validation/basic/fixtures/simple_population.events.json").read_text())
+    package = json.loads((ROOT / "validation/basic/fixtures/simple_initial.model.json").read_text(encoding="utf-8"))
+    events = json.loads((ROOT / "validation/basic/fixtures/simple_population.events.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(package)
     _, certificate = from_pharmpy(model)
     fit = Mantra(threads=2).fit(package, events, held=None, max_iterations=1, **LAPLACE).require()
@@ -144,8 +144,8 @@ def test_a_seed_and_a_hold_reach_the_program():
 
     assert drawn(4, 7) == drawn(1, 7) != drawn(1, 8)
 
-    package = json.loads((ROOT / "validation/basic/fixtures/simple_initial.model.json").read_text())
-    events = json.loads((ROOT / "validation/basic/fixtures/simple_population.events.json").read_text())
+    package = json.loads((ROOT / "validation/basic/fixtures/simple_initial.model.json").read_text(encoding="utf-8"))
+    events = json.loads((ROOT / "validation/basic/fixtures/simple_population.events.json").read_text(encoding="utf-8"))
     model = pm.fix_parameters(to_pharmpy(package)[0], ["CL"])
     package, certificate = from_pharmpy(model)
     fit = Mantra(threads=2).fit(package, events, held=certificate["held_parameter_request"], **LAPLACE).require()

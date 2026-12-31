@@ -275,7 +275,7 @@ def test_moxo_occasions(tmp_path):
     (tmp_path / "model.json").write_bytes(json.dumps(package).encode())
     (tmp_path / "events.json").write_bytes(json.dumps(events).encode())
     run_mantra("evaluate-population", tmp_path / "model.json", tmp_path / "events.json", "--output", tmp_path / "out.json")
-    subject = json.loads((tmp_path / "out.json").read_text())["subjects"][0]
+    subject = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))["subjects"][0]
     mode = subject["mode"]
     first, second = mode[3:5], mode[5:7]
     assert max(abs(a - b) for a, b in zip(first, second)) > 0.01  # the occasions are told apart

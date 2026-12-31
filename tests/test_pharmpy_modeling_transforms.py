@@ -37,7 +37,7 @@ def test_ast_reconstruction_without_cached_components_or_endpoints():
         "one_compartment_iv_bolus_michaelis_menten.model.json",
     ]
     for fname in fixtures:
-        pkg = json.loads((root / "fixtures" / fname).read_text())
+        pkg = json.loads((root / "fixtures" / fname).read_text(encoding="utf-8"))
         model, cert = to_pharmpy(pkg)
         assert cert["accepted"] is True
 
@@ -62,7 +62,7 @@ def test_ast_reconstruction_without_cached_components_or_endpoints():
 
 def test_michaelis_menten_and_zero_order_analytical_components_reconstruct_from_ast():
     root = _root()
-    base = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    base = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
 
     # 1. one_compartment_michaelis_menten
     mm_pkg = json.loads(json.dumps(base))
@@ -157,7 +157,7 @@ def test_pharmpy_add_and_remove_peripheral_compartment_transforms():
     """Transforming a model with `pharmpy.modeling.add_peripheral_compartment` and
     `remove_peripheral_compartment` must update the reconstructed MANTRA component."""
     root = _root()
-    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(oral_pkg)
 
     # 1. Add peripheral compartment to 1-compartment oral model -> 2-compartment mammillary_linear
@@ -192,7 +192,7 @@ def test_pharmpy_add_and_remove_peripheral_compartment_transforms():
     assert cert_annotated["accepted"] is True
 
     # 2. Remove peripheral compartment from 2-compartment IV bolus model -> 1-compartment IV bolus
-    two_pkg = json.loads((root / "fixtures" / "mammillary_two_compartment.model.json").read_text())
+    two_pkg = json.loads((root / "fixtures" / "mammillary_two_compartment.model.json").read_text(encoding="utf-8"))
     m2, _ = to_pharmpy(two_pkg)
     m1 = pm.remove_peripheral_compartment(m2)
     rebuilt_1, cert_1 = from_pharmpy(m1)
@@ -214,7 +214,7 @@ def test_pharmpy_add_and_remove_peripheral_compartment_transforms():
     ]
 
     # 3. Remove peripheral compartment from 3-compartment infusion model -> 2-compartment infusion
-    three_pkg = json.loads((root / "fixtures" / "mammillary_three_compartment.model.json").read_text())
+    three_pkg = json.loads((root / "fixtures" / "mammillary_three_compartment.model.json").read_text(encoding="utf-8"))
     m3, _ = to_pharmpy(three_pkg)
     m3_reduced = pm.remove_peripheral_compartment(m3)
     rebuilt_3_red, cert_3_red = from_pharmpy(m3_reduced)
@@ -236,7 +236,7 @@ def test_pharmpy_error_model_transformations():
     `set_proportional_error_model`, `set_combined_error_model`) updates the MANTRA endpoint
     likelihood and converts PharmPy's variance-parameterized RUV to MANTRA's SD parameterization."""
     root = _root()
-    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(oral_pkg)
 
     # 1. set_additive_error_model (default variance parameter `sigma = 0.01` -> SD `0.1`)
@@ -299,7 +299,7 @@ def test_pharmpy_iiv_and_parameter_bound_transformations():
     """Splitting/joining IIV blocks and changing parameter bounds/estimates in `pharmpy.modeling`
     round-trip into the corresponding MANTRA IR structures."""
     root = _root()
-    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     model, _ = to_pharmpy(oral_pkg)
 
     # Split ETA_KA from the joint IIV distribution (leaving [ETA_CL, ETA_V] joint)
@@ -347,7 +347,7 @@ def test_all_six_parameter_domains_round_trip():
     """All 6 MANTRA `ParameterDomain` variants (`real`, `positive`, `nonnegative`, `bounded`,
     `greater_than`, `less_than`) round-trip through `to_pharmpy` and `from_pharmpy`."""
     root = _root()
-    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     domains = [
         "positive",
         "nonnegative",
@@ -374,7 +374,7 @@ def test_held_parameter_request_validation_refuses_correlation_cell_and_unknown_
     """Issue #325: a `correlation_cell` target has no PharmPy equivalent and must be refused by
     name, as must unknown parameter IDs, unknown target kinds, and wrong schema versions."""
     root = _root()
-    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
 
     with pytest.raises(ValueError, match="correlation_cell"):
         to_pharmpy(
@@ -418,7 +418,7 @@ def test_unsupported_component_and_endpoint_constructs_are_refused():
     component `dose_values`, component `outputs`, non-IV routes on MM/zero-order elimination,
     non-bolus or fractional depots) must be explicitly refused rather than silently dropped."""
     root = _root()
-    base = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    base = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
 
     # 1. Endpoint `output` prediction
     pkg_out = json.loads(json.dumps(base))
@@ -457,7 +457,7 @@ def test_unsupported_component_and_endpoint_constructs_are_refused():
 
     # 5. Fractional depot on mammillary_linear
     pkg_frac = json.loads(
-        (root / "fixtures" / "mammillary_four_compartment_extravascular.model.json").read_text()
+        (root / "fixtures" / "mammillary_four_compartment_extravascular.model.json").read_text(encoding="utf-8")
     )
     pkg_frac["scientific_model"]["components"][0]["dosing"]["depots"][0]["dose_fraction"] = 0.5
     with pytest.raises(ValueError, match="unsupported mammillary_linear depot dose_fraction"):
@@ -466,7 +466,7 @@ def test_unsupported_component_and_endpoint_constructs_are_refused():
 
 def test_central_amount_is_not_a_mantra_prediction_and_is_not_exported():
     root = _root()
-    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     pkg["scientific_model"]["endpoints"][0]["prediction"] = "central_amount"
     with pytest.raises(ValueError, match="unsupported endpoint prediction"):
         to_pharmpy(pkg)
@@ -476,7 +476,7 @@ def test_transformed_pharmpy_model_evaluates_in_mantra_cli(tmp_path):
     """End-to-end verification that a model modified via `pharmpy.modeling` and translated back via
     `from_pharmpy` compiles and evaluates its `LaplaceContinuous` objective in `mantra`."""
     root = _root()
-    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     events = root / "fixtures" / "one_compartment_oral.events.json"
 
     model, _ = to_pharmpy(pkg)
@@ -501,7 +501,7 @@ def test_pharmpy_add_iov_and_remove_iov_modes():
     import pandas as pd
 
     root = _root()
-    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text())
+    oral_pkg = json.loads((root / "fixtures" / "one_compartment_oral.model.json").read_text(encoding="utf-8"))
     base_model, _ = to_pharmpy(oral_pkg)
     dataset = pd.DataFrame(
         {

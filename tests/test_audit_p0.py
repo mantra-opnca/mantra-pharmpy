@@ -402,7 +402,7 @@ def test_cli_without_units_fails_and_writes_no_package(tmp_path):
     done = adapter_cli("import-model", source, "-o", out, "--certificate", certificate, check=False)
     assert done.returncode == 1 and not out.exists()
     assert "THETA_1" in done.stderr
-    assert json.loads(certificate.read_text())["status"] == "incomplete"
+    assert json.loads(certificate.read_text(encoding="utf-8"))["status"] == "incomplete"
     done = adapter_cli("import-model", source, "-o", out, "--draft-output", draft, check=False)
     assert done.returncode == 1 and draft.exists() and not out.exists()
 
@@ -412,7 +412,7 @@ def test_cli_refusal_writes_the_certificate_only(tmp_path):
     out, certificate = tmp_path / "out.json", tmp_path / "cert.json"
     done = adapter_cli("import-model", source, "-o", out, "--certificate", certificate, check=False)
     assert done.returncode == 1 and not out.exists()
-    written = json.loads(certificate.read_text())
+    written = json.loads(certificate.read_text(encoding="utf-8"))
     assert written["status"] == "refused" and written["entries"][-1]["class"] == "unsupported"
 
 

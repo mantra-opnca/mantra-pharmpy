@@ -52,7 +52,7 @@ class Mantra:
     def __init__(self, threads: int | None = None) -> None:
         self.program = units._command()
         self.threads = threads
-        done = subprocess.run([*self.program, "commands"], capture_output=True, text=True, check=True)
+        done = subprocess.run([*self.program, "commands"], capture_output=True, text=True, encoding="utf-8", check=True)
         self.catalog = json.loads(done.stdout)
         self._commands = {c["name"]: c for c in self.catalog["commands"]}
 
@@ -100,8 +100,8 @@ class Mantra:
             keep = "output" in known and "output" not in options
             if keep:
                 arguments += ["--output", str(output)]
-            done = subprocess.run([*self.program, command, *arguments], capture_output=True, text=True)
-            text = output.read_text() if keep and output.exists() else done.stdout
+            done = subprocess.run([*self.program, command, *arguments], capture_output=True, text=True, encoding="utf-8")
+            text = output.read_text(encoding="utf-8") if keep and output.exists() else done.stdout
             result = None
             if done.returncode == 0 and text.strip():
                 try:

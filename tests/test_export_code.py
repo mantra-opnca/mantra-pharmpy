@@ -102,9 +102,9 @@ def test_r_text_gives_the_same_predictions_and_residual_error(tmp_path, name, ta
                "parameters": fixed | effects | noise, "events": events}
         (tmp_path / f"{label}.json").write_bytes(json.dumps(job).encode())
         run = subprocess.run(["Rscript", str(tmp_path / "driver.R"), str(tmp_path / f"{label}.json")],
-                             capture_output=True, text=True)
+                             capture_output=True, text=True, encoding="utf-8")
         assert run.returncode == 0, run.stderr
-        rows = json.loads((tmp_path / f"{label}.out").read_text())
+        rows = json.loads((tmp_path / f"{label}.out").read_text(encoding="utf-8"))
         return [r["sim" if target == "nlmixr" else "Y"] for r in rows]
 
     # The source's equations at nonzero effects, by the independent evaluator.
@@ -130,11 +130,11 @@ def test_command_line(tmp_path):
     run = adapter_cli("export-code", source, "--target", "nonmem", "--output", tmp_path / "m.mod",
                       "--report", tmp_path / "report.json")
     assert run.returncode == 0, run.stderr
-    assert "$SUBROUTINES ADVAN2" in (tmp_path / "m.mod").read_text()
-    assert json.loads((tmp_path / "report.json").read_text())["status"] == "read_back"
+    assert "$SUBROUTINES ADVAN2" in (tmp_path / "m.mod").read_text(encoding="utf-8")
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["status"] == "read_back"
     source.write_bytes(json.dumps(fixture("one_compartment_iv_bolus_michaelis_menten.model.json")).encode())
     run = adapter_cli("export-code", source, "--target", "nonmem", "--output", tmp_path / "no.mod",
                       "--report", tmp_path / "report.json", check=False)
     assert run.returncode == 1 and "nonmem writer" in run.stderr
     assert not (tmp_path / "no.mod").exists()
-    assert json.loads((tmp_path / "report.json").read_text())["status"] == "refused"
+    assert json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["status"] == "refused"

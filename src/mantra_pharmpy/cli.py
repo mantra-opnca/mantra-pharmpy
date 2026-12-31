@@ -92,7 +92,7 @@ def _read_pharmpy_model(model_path: Path) -> Any:
     from pharmpy.model import Model
     import pharmpy.modeling as pm
 
-    text = model_path.read_text()
+    text = model_path.read_text(encoding="utf-8")
     stripped = text.lstrip()
     if stripped.startswith("{"):
         data = json.loads(text)
@@ -114,7 +114,7 @@ def _import_model(args: argparse.Namespace) -> int:
     out_path = _resolve_output(args.output, args.output_flag)
 
     def option(path: Path | None) -> Any:
-        return json.loads(path.read_text()) if path else None
+        return json.loads(path.read_text(encoding="utf-8")) if path else None
 
     package = None
     try:
@@ -148,8 +148,8 @@ def _import_model(args: argparse.Namespace) -> int:
 
 def _propose_binding(args: argparse.Namespace) -> int:
     """The ledger is always written; the profile, table and events only for a complete binding."""
-    decisions = json.loads(args.decisions.read_text()) if args.decisions else None
-    certificate = json.loads(args.certificate.read_text())
+    decisions = json.loads(args.decisions.read_text(encoding="utf-8")) if args.decisions else None
+    certificate = json.loads(args.certificate.read_text(encoding="utf-8"))
     try:
         proposal = propose_binding(_read_pharmpy_model(args.model), certificate, decisions)
         _write_json(args.ledger_output, proposal.ledger)
@@ -172,9 +172,9 @@ def _propose_binding(args: argparse.Namespace) -> int:
 
 def _export_code(args: argparse.Namespace) -> int:
     """Write model text that passed its checks, and the report always."""
-    held = json.loads(args.held_request.read_text()) if args.held_request else None
+    held = json.loads(args.held_request.read_text(encoding="utf-8")) if args.held_request else None
     try:
-        code, report = export_code(json.loads(args.model.read_text()), args.target, held_request=held)
+        code, report = export_code(json.loads(args.model.read_text(encoding="utf-8")), args.target, held_request=held)
     except ValueError as error:
         if args.report and getattr(error, "certificate", None):
             _write_json(args.report, error.certificate)
@@ -192,7 +192,7 @@ def _expand_search(args: argparse.Namespace) -> int:
     """Write a package per translated candidate and a manifest of every candidate."""
 
     def option(path: Path | None) -> Any:
-        return json.loads(path.read_text()) if path else None
+        return json.loads(path.read_text(encoding="utf-8")) if path else None
 
     try:
         packages, manifest = expand_search_space(
@@ -340,13 +340,13 @@ def main() -> int:
 
     elif args.command == "export-envelope":
         out_path = _resolve_output(args.output, args.output_flag)
-        package = json.loads(args.model.read_text())
+        package = json.loads(args.model.read_text(encoding="utf-8"))
         held_request = (
-            json.loads(args.held_request.read_text()) if args.held_request else None
+            json.loads(args.held_request.read_text(encoding="utf-8")) if args.held_request else None
         )
-        events = json.loads(args.events.read_text()) if args.events else None
+        events = json.loads(args.events.read_text(encoding="utf-8")) if args.events else None
         data_binding = (
-            json.loads(args.data_binding.read_text()) if args.data_binding else None
+            json.loads(args.data_binding.read_text(encoding="utf-8")) if args.data_binding else None
         )
         occasion_levels = _parse_occasion_levels(args.occasion_levels)
         out_path.write_bytes(
@@ -369,7 +369,7 @@ def main() -> int:
     elif args.command == "import-envelope":
         model_out = _resolve_output(args.model_output, args.output_flag, "model_output")
         cert_out = args.certificate_flag or args.certificate_output
-        envelope = json.loads(args.envelope.read_text())
+        envelope = json.loads(args.envelope.read_text(encoding="utf-8"))
         package, certificate = import_envelope(envelope)
         model_out.write_bytes((json.dumps(package, indent=2) + "\n").encode())
         if cert_out is not None:
@@ -377,13 +377,13 @@ def main() -> int:
 
     elif args.command == "export-model":
         out_path = _resolve_output(args.output, args.output_flag)
-        package = json.loads(args.model.read_text())
+        package = json.loads(args.model.read_text(encoding="utf-8"))
         held_request = (
-            json.loads(args.held_request.read_text()) if args.held_request else None
+            json.loads(args.held_request.read_text(encoding="utf-8")) if args.held_request else None
         )
-        events = json.loads(args.events.read_text()) if args.events else None
+        events = json.loads(args.events.read_text(encoding="utf-8")) if args.events else None
         data_binding = (
-            json.loads(args.data_binding.read_text()) if args.data_binding else None
+            json.loads(args.data_binding.read_text(encoding="utf-8")) if args.data_binding else None
         )
         occasion_levels = _parse_occasion_levels(args.occasion_levels)
         model, cert = to_pharmpy(
@@ -411,7 +411,7 @@ def main() -> int:
         return _expand_search(args)
 
     elif args.command == "fingerprint":
-        package = json.loads(args.model.read_text())
+        package = json.loads(args.model.read_text(encoding="utf-8"))
         model, _ = to_pharmpy(package)
         times = _parse_times(args.times)
         fp = compute_prediction_fingerprint(model, times=times, dose=args.dose, dvid=args.dvid)

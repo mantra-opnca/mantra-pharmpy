@@ -78,14 +78,14 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--results", type=Path, nargs="*", default=[])
     args = parser.parse_args()
-    matrix = json.loads((DOCS / "support-matrix.json").read_text())
+    matrix = json.loads((DOCS / "support-matrix.json").read_text(encoding="utf-8"))
     found = problems(matrix)
     for report in args.results:
         found += [f"{t} did not pass in {report}" for t in sorted(cited(matrix) - passed(report))]
     page = DOCS / "support-matrix.md"
     if not found and not args.check:
         page.write_bytes(render(matrix).encode())
-    elif not page.exists() or page.read_text() != render(matrix):
+    elif not page.exists() or page.read_text(encoding="utf-8") != render(matrix):
         found.append("docs/support-matrix.md is stale; run scripts/support_matrix.py")
     print("\n".join(found), file=sys.stderr)
     return bool(found)

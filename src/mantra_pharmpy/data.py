@@ -599,18 +599,18 @@ def bind(proposal: Proposal) -> tuple[dict[str, Any], dict[str, Any]]:
         done = subprocess.run(
             [*command, "bind-data", str(folder / "source.csv"), "--binding", str(folder / "profile.json"),
              "--output", str(folder / "events.json"), "--report-output", str(folder / "report.json")],
-            capture_output=True, text=True,
+            capture_output=True, text=True, encoding="utf-8",
         )
         if done.returncode != 0:
             raise BindingRefused(f"mantra bind-data refuses the binding: {done.stderr.strip()}", proposal.ledger)
-        events = json.loads((folder / "events.json").read_text())
-        report = json.loads((folder / "report.json").read_text())
+        events = json.loads((folder / "events.json").read_text(encoding="utf-8"))
+        report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
         restored = proposal.ledger["restored_series_values"]
         if restored:
             _restore_series_values(events, restored)
             (folder / "events.json").write_bytes(json.dumps(events).encode())
             done = subprocess.run(
-                [*command, "validate-data", str(folder / "events.json")], capture_output=True, text=True
+                [*command, "validate-data", str(folder / "events.json")], capture_output=True, text=True, encoding="utf-8"
             )
             if done.returncode != 0:
                 raise BindingRefused(f"mantra validate-data refuses the events: {done.stderr.strip()}", proposal.ledger)

@@ -93,7 +93,7 @@ def compare(source: str, target: str, definitions: str | None = None) -> dict[st
                 [*_command(), "units", source, "--to", target],
                 check=True,
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8",
             )
         else:
             with tempfile.TemporaryDirectory() as directory:
@@ -103,7 +103,7 @@ def compare(source: str, target: str, definitions: str | None = None) -> dict[st
                     [*_command(), "units", source, "--to", target, "--unit-definitions", str(path)],
                     check=True,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8",
                 )
     except (OSError, subprocess.CalledProcessError) as error:
         raise UnitEngineUnavailable(f"`mantra units` failed: {error}") from error
@@ -119,7 +119,7 @@ def describe(symbol: str) -> dict[str, Any]:
     """`mantra units SYMBOL`: the parsed dimension and scale of one unit."""
     try:
         completed = subprocess.run(
-            [*_command(), "units", symbol], check=True, capture_output=True, text=True
+            [*_command(), "units", symbol], check=True, capture_output=True, text=True, encoding="utf-8"
         )
     except (OSError, subprocess.CalledProcessError) as error:
         raise UnitEngineUnavailable(f"`mantra units` failed: {error}") from error

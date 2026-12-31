@@ -32,7 +32,7 @@ def main() -> int:
         failed = False
         for version, _, log, process in running:
             failed |= process.wait() != 0
-            text = log.read_text().strip().splitlines()
+            text = log.read_text(encoding="utf-8").strip().splitlines()
             print(f"PharmPy {version}: {text[-1] if text else 'no output'}")
             if process.returncode:
                 print("\n".join(text))

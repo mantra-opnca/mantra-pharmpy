@@ -10,14 +10,14 @@ from pathlib import Path
 import pytest
 from support import ADAPTER, ROOT, adapter_cli, mantra
 
-README = (ADAPTER / "README.md").read_text()
+README = (ADAPTER / "README.md").read_text(encoding="utf-8")
 PYTHON = re.findall(r"```python\n(.*?)```", README, re.DOTALL)
 
 
 @pytest.mark.parametrize("number", range(len(PYTHON)))
 def test_readme_python_runs(tmp_path, number):
     (tmp_path / "validation").symlink_to(ROOT / "validation")
-    run = subprocess.run([sys.executable, "-c", PYTHON[number]], cwd=tmp_path, capture_output=True, text=True)
+    run = subprocess.run([sys.executable, "-c", PYTHON[number]], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8")
     assert run.returncode == 0, run.stderr
     assert run.stdout
 
@@ -56,12 +56,12 @@ def test_readme_links_resolve():
 
 def test_support_matrix_is_current_and_cites_real_tests():
     run = subprocess.run([sys.executable, str(ADAPTER / "scripts/support_matrix.py"), "--check"],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, encoding="utf-8")
     assert run.returncode == 0, run.stderr
-    matrix = json.loads((ADAPTER / "docs/support-matrix.json").read_text())
+    matrix = json.loads((ADAPTER / "docs/support-matrix.json").read_text(encoding="utf-8"))
     for section in matrix["sections"]:
         for row in section["rows"]:
             for cell in row["cells"].values():
                 for test in cell["tests"]:
                     module, name = test.split("::")
-                    assert f"def {name}(" in Path(ADAPTER, "tests", f"{module}.py").read_text(), test
+                    assert f"def {name}(" in Path(ADAPTER, "tests", f"{module}.py").read_text(encoding="utf-8"), test

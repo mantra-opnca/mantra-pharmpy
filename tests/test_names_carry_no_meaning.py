@@ -21,7 +21,7 @@ FIXTURES = ROOT / "fixtures"
 
 def exported(name: str):
     """A fixture as a PharmPy model that says nothing of the package it came from."""
-    model, _ = to_pharmpy(json.loads((FIXTURES / name).read_text()))
+    model, _ = to_pharmpy(json.loads((FIXTURES / name).read_text(encoding="utf-8")))
     return model.replace(description="")
 
 
