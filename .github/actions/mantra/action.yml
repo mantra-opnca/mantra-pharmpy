@@ -25,10 +25,19 @@ runs:
       with:
         path: mantra-bin
         key: mantra-cli-${{ runner.os }}-${{ runner.arch }}-${{ inputs.release || inputs.ref }}
+    # Keeps the compiled dependencies, also when a later step fails.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: mantra-src
+        cache-on-failure: true
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       env:
         RELEASE: ${{ inputs.release }}
+        # A quicker, much smaller build than the released profile; the arithmetic is the same.
+        CARGO_PROFILE_RELEASE_LTO: 'false'
+        CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
       run: bash "$GITHUB_ACTION_PATH/get-mantra.sh" mantra-src mantra-bin "$RELEASE"
     - shell: bash
       run: |
