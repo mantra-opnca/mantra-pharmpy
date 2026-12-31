@@ -1,8 +1,12 @@
 # mantra-pharmpy
 
-Translates models between [MANTRA](https://github.com/jprybylski/mantra) packages
-(`mantra.model-package/v1alpha5`) and [PharmPy](https://pharmpy.github.io/) model objects, and runs
-MANTRA on the result.
+**MANTRA is still under development. Installation is not recommended.**
+
+This adapter is for a pharmacometrician who already has a model in
+[PharmPy](https://pharmpy.github.io/) or NONMEM and wants to evaluate it with
+[MANTRA](https://github.com/mantra-opnca/mantra), or who has a MANTRA package
+(`mantra.model-package/v1alpha5`) and wants to edit it with `pharmpy.modeling`. It translates the
+model in either direction and runs `mantra` on the result.
 
 Each translation either equals its source or is refused with an error that names the construct. An
 import is `accepted` only after every part of the source has a target, the package's equations match
@@ -18,22 +22,44 @@ the source's at several points, and `mantra inspect-model` compiles it.
 [docs/support-matrix.md](docs/support-matrix.md) lists what is exact, rewritten, refused and untested,
 with the tests behind each entry.
 
-## Install
+## Setup
 
-The adapter works with PharmPy 2.2.0 to 2.4.x and is locked to 2.4.0. It calls the `mantra` program,
-which it finds through `MANTRA_BIN`, then `PATH`, then the MANTRA checkout that contains it. Without
+The adapter needs Python 3.12 or 3.13, PharmPy 2.2.0 to 2.4.x (the lock file has 2.4.0) and a
+`mantra` program built from [the MANTRA repository](https://github.com/mantra-opnca/mantra). Without
 the program nothing is verified, so nothing is accepted.
 
 In a MANTRA checkout the adapter is the submodule `adapters/pharmpy`:
 
 ```sh
+git clone https://github.com/mantra-opnca/mantra
+cd mantra
 git submodule update --init adapters/pharmpy
+cargo build --release --locked -p mantra-cli
 uv run --project adapters/pharmpy mantra-pharmpy --help
 ```
 
+The program is looked for in this order: `MANTRA_BIN`, then `target/release` and `target/debug` of
+the checkout named by `MANTRA_ROOT` or containing the adapter, then `PATH`.
+
+## A round trip from the command line
+
+From the root of the MANTRA checkout, with the adapter's environment active
+(`source adapters/pharmpy/.venv/bin/activate`), export a one-compartment oral model to PharmPy and
+import it again:
+
+```sh
+mantra-pharmpy export-model fixtures/one_compartment_oral.model.json --output model.pharmpy.json --certificate export.json
+mantra-pharmpy import-model model.pharmpy.json --output edited.model.json --certificate import.json
+python -c 'import json; c = json.load(open("import.json")); print(c["status"], c["accepted"])'
+```
+
+The last command prints `verified True`. The certificate, `import.json`, lists what each part of the
+source became and what did not transfer.
+
 ## Edit a MANTRA model in Python
 
-Run this from the root of a MANTRA checkout:
+Run this from the root of a MANTRA checkout. It edits a model, evaluates the marginal likelihood at
+the initial values and fits 12 simulated subjects:
 
 ```python
 import json
@@ -68,6 +94,9 @@ converted = to_modelfit_results(run.require(), model, certificate)
 print(converted.results.parameter_estimates)
 print(converted.availability["ofv"]["note"])
 ```
+
+The first line printed is `LaplaceContinuous -11.90718485936525`, followed by the estimates and a
+note that the objective is not a NONMEM OFV.
 
 - **Units** are never guessed. A missing one leaves the certificate `incomplete`. A residual
   parameter's unit is that of its standard deviation, even where PharmPy holds a variance.
@@ -171,7 +200,34 @@ Models with inter-occasion variability need the occasion levels to export: give 
 `--data-binding` or `--occasion-levels`. Occasions that doses define have no PharmPy equivalent, and
 export only with `--allow-lossy-iov`.
 
+## Practical limits
+
+- A translation is checked by comparing equations and predictions at chosen points. It is not a
+  proof that two programs will give the same estimates, since the objectives and optimizers differ.
+- NONMEM has not been run on the NONMEM text the adapter writes. The text is read back by PharmPy.
+- Blank cells of the [support matrix](docs/support-matrix.md) are untested, and nothing is claimed
+  for them.
+- Transit compartments, lag times, bioavailability and zero-order inputs are compared less
+  completely than the linear and Michaelis-Menten models. The matrix shows which columns are tested.
+- PharmPy releases outside 2.2.0 to 2.4.x are not supported.
+
+The search-space translation (`expand-search`) does not fit or rank anything. MANTRA itself is under
+development, and package schemas and results may change between versions.
+
+## Checking for a newer release
+
+```sh
+mantra-pharmpy update-check
+```
+
+This prints the installed version, the version of the latest release of this repository and a link.
+`--json` prints the same as one JSON document. No other command reaches the network. When there is
+no answer (offline, no release, a rate limit) the command says why and exits 0.
+`MANTRA_PHARMPY_UPDATE_URL` replaces the address asked.
+
 ## Tests
+
+From the root of a MANTRA checkout:
 
 ```sh
 uv run --project adapters/pharmpy --extra test pytest -n 4 adapters/pharmpy/tests
@@ -179,6 +235,19 @@ python3 adapters/pharmpy/scripts/test_versions.py
 ```
 
 The first uses the locked PharmPy. The second runs PharmPy 2.4.0 and 2.2.0 side by side and checks
-the support matrix against the results. Both need a MANTRA checkout and a built `mantra`; set
-`MANTRA_ROOT` and `MANTRA_BIN` if the adapter is somewhere else. After editing
-`docs/support-matrix.json`, run `scripts/support_matrix.py`.
+the support matrix against the results, which needs R with `rxode2` and `nlmixr2est`. Without them
+the tests that execute R text are skipped and the matrix check fails. Set `MANTRA_ROOT` and
+`MANTRA_BIN` if the adapter is somewhere else. After editing `docs/support-matrix.json`, run
+`scripts/support_matrix.py`.
+
+| When | What runs on GitHub |
+| :--- | :--- |
+| Pull request, push to `main` | Tests on Linux, macOS and Windows with PharmPy 2.4.0, and on Linux with 2.2.0. R execution tests are skipped. |
+| Tag `vX.Y.Z` | The above, the full support matrix with R, wheel and source archive, an install test of each, the release, and a comparison of the published files with the tag. |
+| Release workflow run by hand | The same, leaving a draft release named `rehearsal-vX.Y.Z`. |
+
+Nothing is scheduled and no model service is called.
+
+## License
+
+[Apache-2.0](LICENSE).

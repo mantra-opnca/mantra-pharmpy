@@ -17,6 +17,7 @@ from .data import bind, propose_binding
 from .errors import TranslationRefused
 from .code_export import export_code
 from .search import expand_search_space
+from .update_check import render_text, update_check
 
 
 def _resolve_output(positional: Path | None, flag: Path | None, flag_name: str = "output") -> Path:
@@ -328,9 +329,16 @@ def main() -> int:
     )
     fp_parser.add_argument("--dvid", type=int, default=1, help="Dependent variable DVID (default: 1)")
 
+    update = subparsers.add_parser("update-check", help="Say whether a newer release of the adapter is published")
+    update.add_argument("--json", action="store_true", help="Print one JSON document")
+
     args = parser.parse_args()
 
-    if args.command == "export-envelope":
+    if args.command == "update-check":
+        check = update_check()
+        print(json.dumps(check) if args.json else render_text(check))
+
+    elif args.command == "export-envelope":
         out_path = _resolve_output(args.output, args.output_flag)
         package = json.loads(args.model.read_text())
         held_request = (
