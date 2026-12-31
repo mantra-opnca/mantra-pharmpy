@@ -113,6 +113,6 @@ def test_no_other_command_asks(stub, tmp_path):
     requests = stub(body=release_of("v99.0.0"))
     adapter_cli("--help")
     model = tmp_path / "model.json"
-    model.write_text(json.dumps(fixture("one_compartment_oral.model.json")))
+    model.write_bytes(json.dumps(fixture("one_compartment_oral.model.json")).encode())
     done = adapter_cli("export-model", model, tmp_path / "out.json")
     assert requests == [] and "99.0.0" not in done.stdout + done.stderr
