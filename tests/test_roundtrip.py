@@ -558,7 +558,7 @@ def test_pharmpy_iov_imports_and_non_same_iov_stops_import():
         if b.get("level") is not None
     ]
     assert len(iov_blocks) == 1
-    assert iov_blocks[0]["effects"] == ["KAPPA_CL"]
+    assert iov_blocks[0]["effects"] == ["IOV_1"]
     assert iov_blocks[0]["level"] == {
         "occasion": {
             "trigger": {"kind": "series_change", "series": "occ"},

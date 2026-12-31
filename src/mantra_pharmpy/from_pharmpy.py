@@ -263,7 +263,9 @@ def _translate(
     source_map["random_effects"] = {e: e for block in blocks for e in block.effects}
 
     before = [s for s in model.statements.before_odes] if model.statements.ode_system is not None else []
-    before, _ = strip_zeroed_iov_piecewise(before)
+    system = model.statements.ode_system
+    kept = set(meta.get("indiv_units") or {}) | ({s.name for s in system.free_symbols} if system is not None else set())
+    before, _ = strip_zeroed_iov_piecewise(before, set(model.random_variables.names), kept)
     if model.random_variables.iov:
         before = fold_occasion_indicators(before, set(model.random_variables.iov.names))
     iov = reconstruct_iov_from_pharmpy(
@@ -369,6 +371,7 @@ def _translate(
     structure = build_structure(
         model, source, known, omega_names, metas[0] if len(metas) == 1 else {}, individual_for,
         administration_ids, _volume_of(source, residuals), set(time_leaves) | set(refusals),
+        any(residual.prediction in source.states.values() for residual in residuals),
     )
     entries.extend(structure.entries)
     component = structure.component
@@ -517,9 +520,9 @@ def _translate(
 def _volume_of(source: Source, residuals: list[Residual]) -> str | None:
     """The individual parameter the central amount is divided by in a prediction. A nonlinear
     elimination kernel's own rate does not say which of its symbols is the volume."""
-    central = source.states.get("CENTRAL")
-    if central is None:
+    if source.central is None:
         return None
+    central = source.states[source.central]
     names = {name: expression for name, expression in source.individuals}
     for residual in residuals:
         ratio = sympy.simplify(central / residual.prediction)
@@ -544,8 +547,8 @@ def _prediction(
             return {"compartment": {"id": name}}
         # MANTRA has no named amount for a closed-form kernel; an output port states it.
         return None
-    if closed and structure.volume is not None and "CENTRAL" in source.states:
-        difference = f - source.states["CENTRAL"] / sympy.Symbol(structure.volume)
+    if closed and structure.volume is not None and source.central is not None:
+        difference = f - source.states[source.central] / sympy.Symbol(structure.volume)
         for _ in range(len(definitions) + 1):
             if sympy.simplify(difference) == 0:
                 return "central_concentration"

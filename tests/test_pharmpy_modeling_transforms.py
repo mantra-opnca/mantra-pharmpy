@@ -521,21 +521,21 @@ def test_pharmpy_add_iov_and_remove_iov_modes():
     pkg_disjoint, cert_disjoint = from_pharmpy(m_disjoint)
     assert cert_disjoint["accepted"] is True
     iov_block = pkg_disjoint["scientific_model"]["random_effects"][1]
-    assert iov_block["effects"] == ["KAPPA_CL", "KAPPA_V"]
+    assert iov_block["effects"] == ["IOV_1", "IOV_2"]
     assert "structure" not in iov_block
     assert iov_block["covariance"][0][1] == 0.0
     assert cert_disjoint["held_parameter_request"] == {
         "schema_version": "mantra.held-parameter-request/v1alpha1",
-        "held": [{"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_CL", "KAPPA_V"]}],
+        "held": [{"kind": "covariance_cell", "block": "IOV", "effects": ["IOV_1", "IOV_2"]}],
     }
     assert cert_disjoint["occasion_binding"]["categories"] == ["1", "2", "3"]
 
-    # Partial remove_iov: remove ETA_IOV_1_1 (KAPPA_CL) while keeping KAPPA_V
+    # Partial remove_iov: remove ETA_IOV_1_1 (IOV_1) while keeping IOV_2
     m_partial = pm.remove_iov(m_disjoint, to_remove=["ETA_IOV_1_1"])
     pkg_partial, cert_partial = from_pharmpy(m_partial)
     assert cert_partial["accepted"] is True
     assert len(pkg_partial["scientific_model"]["random_effects"]) == 2
-    assert pkg_partial["scientific_model"]["random_effects"][1]["effects"] == ["KAPPA_V"]
+    assert pkg_partial["scientific_model"]["random_effects"][1]["effects"] == ["IOV_2"]
 
     # Full remove_iov: restores the original IIV-only model package!
     m_removed = pm.remove_iov(m_disjoint)
@@ -549,7 +549,7 @@ def test_pharmpy_add_iov_and_remove_iov_modes():
     pkg_joint, cert_joint = from_pharmpy(m_joint)
     assert cert_joint["accepted"] is True
     iov_joint = pkg_joint["scientific_model"]["random_effects"][1]
-    assert iov_joint["effects"] == ["KAPPA_CL", "KAPPA_V"]
+    assert iov_joint["effects"] == ["IOV_1", "IOV_2"]
     assert "structure" not in iov_joint
     assert cert_joint["held_parameter_request"] is None
     assert len(iov_joint["covariance"]) == 2 and len(iov_joint["covariance"][0]) == 2
@@ -564,13 +564,13 @@ def test_pharmpy_add_iov_and_remove_iov_modes():
     pkg_explicit, cert_explicit = from_pharmpy(m_explicit)
     assert cert_explicit["accepted"] is True
     iov_explicit = pkg_explicit["scientific_model"]["random_effects"][1]
-    assert iov_explicit["effects"] == ["KAPPA_CL", "KAPPA_V", "KAPPA_KA"]
+    assert iov_explicit["effects"] == ["IOV_1", "IOV_2", "IOV_3"]
     assert "structure" not in iov_explicit
     assert cert_explicit["held_parameter_request"] == {
         "schema_version": "mantra.held-parameter-request/v1alpha1",
         "held": [
-            {"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_CL", "KAPPA_KA"]},
-            {"kind": "covariance_cell", "block": "IOV", "effects": ["KAPPA_V", "KAPPA_KA"]},
+            {"kind": "covariance_cell", "block": "IOV", "effects": ["IOV_1", "IOV_3"]},
+            {"kind": "covariance_cell", "block": "IOV", "effects": ["IOV_2", "IOV_3"]},
         ],
     }
 
@@ -579,4 +579,4 @@ def test_pharmpy_add_iov_and_remove_iov_modes():
     pkg_same_iiv, cert_same_iiv = from_pharmpy(m_same_iiv)
     assert cert_same_iiv["accepted"] is True
     iov_same = pkg_same_iiv["scientific_model"]["random_effects"][1]
-    assert iov_same["effects"] == ["KAPPA_CL", "KAPPA_V", "KAPPA_KA"]
+    assert iov_same["effects"] == ["IOV_1", "IOV_2", "IOV_3"]

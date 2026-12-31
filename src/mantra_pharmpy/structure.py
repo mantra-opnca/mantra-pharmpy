@@ -8,7 +8,7 @@ from typing import Any, Callable
 import sympy
 from pharmpy.model import Model
 
-from .accounting import Source
+from .accounting import Source, intravenous_compartment
 from .errors import Refusal
 from .expr import KnownSymbols, mantra_ast_to_sympy, sympy_to_mantra_ast
 from .ir import ComponentIR
@@ -32,35 +32,39 @@ class _Kernel:
     state_names: dict[str, str]
     volume: str
     flows: set[tuple[str, str | None]]
+    central: str
+    depot: str | None
     routes: bool = False
 
 
 def _closed_form(source: Source, individuals: set[str], prefer_mammillary: bool, volume_hint: str | None) -> _Kernel | None:
-    names = list(source.states)
-    if "CENTRAL" not in names or source.inputs:
+    where = source.central
+    if where is None or source.inputs:
         return None
-    depots = [n for n in names if n.startswith("DEPOT")]
-    peripherals = [n for n in names if n.startswith("PERIPHERAL")]
-    if len(depots) + len(peripherals) + 1 != len(names) or len(depots) > 1:
+    # A depot empties into the central compartment and is not fed by it; a peripheral is.
+    others = [n for n in source.states if n != where]
+    peripherals = [n for n in others if (where, n) in source.flows]
+    depots = [n for n in others if n not in peripherals]
+    if len(depots) > 1:
         return None
 
     def symbol(expression: sympy.Expr | None) -> str | None:
         return expression.name if expression is not None and expression.is_Symbol and expression.name in individuals else None
 
     flows = source.flows
-    used: set[tuple[str, str | None]] = {("CENTRAL", None)}
-    k_out = flows.get(("CENTRAL", None))
+    used: set[tuple[str, str | None]] = {(where, None)}
+    k_out = flows.get((where, None))
     if k_out is None:
         return None
     ka = None
     if depots:
-        ka = symbol(flows.get((depots[0], "CENTRAL")))
+        ka = symbol(flows.get((depots[0], where)))
         if ka is None:
             return None
-        used.add((depots[0], "CENTRAL"))
-    central = source.states["CENTRAL"]
+        used.add((depots[0], where))
+    central = source.states[where]
     numerator, denominator = sympy.fraction(sympy.together(k_out))
-    state_names = {"CENTRAL": "central"}
+    state_names = {where: "central"}
     kernel: _Kernel | None = None
     if central in k_out.atoms(sympy.Function):
         if depots or peripherals or symbol(numerator) is None:
@@ -68,7 +72,7 @@ def _closed_form(source: Source, individuals: set[str], prefer_mammillary: bool,
         if denominator == central and volume_hint is not None:
             kernel = _Kernel(
                 "one_compartment_zero_order_elimination",
-                {"k0": numerator.name, "volume": volume_hint}, state_names, volume_hint, used,
+                {"k0": numerator.name, "volume": volume_hint}, state_names, volume_hint, used, where, None,
             )
         else:
             # MANTRA's Km is an amount. A Km written as a concentration (`Km V + A`) is `generic_ode`.
@@ -78,7 +82,7 @@ def _closed_form(source: Source, individuals: set[str], prefer_mammillary: bool,
                 return None
             kernel = _Kernel(
                 "one_compartment_michaelis_menten",
-                {"vmax": numerator.name, "km": km, "volume": volume}, state_names, volume, used,
+                {"vmax": numerator.name, "km": km, "volume": volume}, state_names, volume, used, where, None,
             )
     else:
         clearance, volume = symbol(numerator), symbol(denominator)
@@ -89,25 +93,25 @@ def _closed_form(source: Source, individuals: set[str], prefer_mammillary: bool,
             if depots:
                 properties["absorption_rate"] = ka
                 state_names[depots[0]] = "depot"
-            kernel = _Kernel("one_compartment_linear", properties, state_names, volume, used)
+            kernel = _Kernel("one_compartment_linear", properties, state_names, volume, used, where, next(iter(depots), None))
         else:
             listed = []
             for i, name in enumerate(peripherals, start=1):
-                outward, inward = flows.get(("CENTRAL", name)), flows.get((name, "CENTRAL"))
+                outward, inward = flows.get((where, name)), flows.get((name, where))
                 if outward is None or inward is None:
                     return None
                 q = symbol(sympy.simplify(outward * sympy.Symbol(volume)))
                 v = symbol(sympy.simplify(sympy.Symbol(q) / inward)) if q else None
                 if v is None:
                     return None
-                used |= {("CENTRAL", name), (name, "CENTRAL")}
+                used |= {(where, name), (name, where)}
                 state_names[name] = f"peripheral_{i}"
                 listed.append({"clearance": q, "volume": v})
             properties = {"central_clearance": clearance, "central_volume": volume, "peripherals": listed}
             if depots:
                 properties["absorption_rate"] = ka
                 state_names[depots[0]] = "depot_1"
-            kernel = _Kernel("mammillary_linear", properties, state_names, volume, used)
+            kernel = _Kernel("mammillary_linear", properties, state_names, volume, used, where, next(iter(depots), None))
     # A flow the kernel does not have (elimination from a depot, say) is another system.
     return kernel if set(flows) == used else None
 
@@ -131,9 +135,11 @@ def build_structure(
     administration_ids: dict[str, int] | None,
     volume_hint: str | None,
     time_names: set[str],
+    reads_amount: bool,
 ) -> Structure:
     """`individual(slot, expression)` gives the id of an individual parameter holding `expression`,
-    adding one where the source writes it in place."""
+    adding one where the source writes it in place. `reads_amount` says a prediction is an amount
+    itself, which a closed form does not name and a `generic_ode` does."""
     ledger = source.ledger
     individuals = {name for name, _ in source.individuals}
     meta_props = meta.get("properties", {})
@@ -193,11 +199,12 @@ def build_structure(
         for name in table:
             if name not in dosed:
                 ledger.consume(f"{feature}.{name}", f"no dose enters {name}")
-    if len(dosed) > 2 or (len(dosed) == 2 and "CENTRAL" not in dosed):
+    intravenous = intravenous_compartment(set(source.flows), set(dosed)) if len(dosed) == 2 else source.central
+    if len(dosed) > 2 or (len(dosed) == 2 and intravenous is None):
         raise Refusal(
             "doses",
-            f"doses enter {sorted(dosed)}; a route set has one intravenous (CENTRAL) and one "
-            "extravascular compartment",
+            f"doses enter {sorted(dosed)}; a route set has one intravenous compartment and one "
+            "extravascular compartment that empties towards it",
         )
 
     infused = {name: any(d.kind == "infusion" for d in doses) for name, doses in dosed.items()}
@@ -212,7 +219,7 @@ def build_structure(
         {s.name for s in flow.xreplace(bare).free_symbols} & reads_time for flow in source.flows.values()
     )
     # No closed form has a coefficient that varies with time.
-    if meta.get("kind") != "generic_ode" and not in_time:
+    if meta.get("kind") != "generic_ode" and not in_time and not (reads_amount and "kind" not in meta):
         kernel = _closed_form(source, individuals, prefer_mammillary, volume_hint)
     if kernel is not None:
         kernel = _with_closed_form_dosing(kernel, dosed, infused, values)
@@ -231,7 +238,7 @@ def build_structure(
         )
     else:
         kind = "generic_ode"
-        properties = _generic_ode(source, known, omega_names, meta, dosed, values)
+        properties = _generic_ode(source, known, omega_names, meta, dosed, values, intravenous)
         state_names, volume = {name: name for name in source.states}, None
         entries.append(
             {
@@ -262,7 +269,7 @@ def build_structure(
             # What an event record must say to reach this compartment: a directly dosed `generic_ode`
             # takes `iv` whatever the compartment is.
             "administration": "extravascular"
-            if name != "CENTRAL" and (len(dosed) == 2 or kind != "generic_ode")
+            if name != intravenous and (len(dosed) == 2 or kind != "generic_ode")
             else "iv",
             "dose": dose.kind,
         }
@@ -285,8 +292,8 @@ def _with_closed_form_dosing(
     kernel: _Kernel, dosed: dict[str, list[Any]], infused: dict[str, bool], values: dict[str, dict[str, Any]]
 ) -> _Kernel | None:
     """The kernel with its doses, or `None` where only `generic_ode` states them."""
-    depot = next((n for n in kernel.state_names if n.startswith("DEPOT")), None)
-    if any(name not in ("CENTRAL", depot) for name in dosed) or (depot in infused and infused[depot]):
+    central, depot = kernel.central, kernel.depot
+    if any(name not in (central, depot) for name in dosed) or (depot in infused and infused[depot]):
         return None
     if depot is not None and depot not in dosed and kernel.kind != "one_compartment_linear":
         return None
@@ -296,7 +303,7 @@ def _with_closed_form_dosing(
             return None
         rate = p.pop("absorption_rate")
         p["routes"] = {
-            "iv": {**({"dose_values": values["CENTRAL"]} if values["CENTRAL"] else {})},
+            "iv": {**({"dose_values": values[central]} if values[central] else {})},
             "extravascular": {"absorption_rate": rate, **({"dose_values": values[depot]} if values[depot] else {})},
         }
         return kernel
@@ -320,14 +327,15 @@ def _with_closed_form_dosing(
 
 def _generic_ode(
     source: Source, known: Any, omega_names: dict[Any, Any], meta: dict[str, Any],
-    dosed: dict[str, list[Any]], values: dict[str, dict[str, Any]],
+    dosed: dict[str, list[Any]], values: dict[str, dict[str, Any]], intravenous: str | None,
 ) -> dict[str, Any]:
     names = list(source.states)
     if len(dosed) == 1:
         target = next(iter(dosed))
         dosing: dict[str, Any] = {"mode": "direct", "dose_compartment": target}
     else:
-        other = next(name for name in dosed if name != "CENTRAL")
+        other = next(name for name in dosed if name != intravenous)
+        into = values[intravenous]
         for name in dosed:
             extra = sorted(set(values[name]) - {"amount", "bioavailability"})
             if extra:
@@ -338,7 +346,7 @@ def _generic_ode(
                 )
         dosing = {
             "mode": "routes",
-            "iv": {"compartment": "CENTRAL", **({"dose_values": values["CENTRAL"]} if values["CENTRAL"] else {})},
+            "iv": {"compartment": intravenous, **({"dose_values": into} if into else {})},
             "extravascular": {
                 "kind": "direct", "compartment": other, **({"dose_values": values[other]} if values[other] else {})
             },

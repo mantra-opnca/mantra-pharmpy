@@ -50,11 +50,12 @@ def _eval_before_odes_env(
     else:
         for col in _detect_iov_occ_symbols(model):
             indiv_vals.setdefault(sympy.Symbol(col), sympy.Integer(1))
+    random = set(model.random_variables.names)
     for s in model.statements.before_odes:
         val = s.expression.subs(indiv_vals)
         if etas:
             val = val.subs({sympy.Symbol(k): v for k, v in etas.items()})
-        val = val.subs({sym: 0.0 for sym in val.free_symbols if sym.name.startswith("ETA_")})
+        val = val.subs({sym: 0.0 for sym in val.free_symbols if sym.name in random})
         indiv_vals[s.symbol] = float(val)
     return indiv_vals
 

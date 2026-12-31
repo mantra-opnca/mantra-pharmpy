@@ -33,9 +33,9 @@ def test_nonmem_text_reads_back_as_the_same_model(name):
     # A parameter named CL must not become the PK variable CL.
     assert "THETA(1) =" not in code
     assert report["parameter_names"]["CL"] == "POP_CL"
-    # The importer refuses one Y that selects its error by DVID, and does not guess the unit of an
-    # endpoint that is an amount. The report says so; the equations were compared either way.
-    expected = {"two_assay": "refused", "two_compartment_iv_bolus_correlated_etas": "incomplete"}
+    # The importer refuses one Y that selects its error by DVID. The report says so; the equations
+    # were compared either way.
+    expected = {"two_assay": "refused"}
     assert report["read_back"]["import"] == expected.get(name, "verified"), report["read_back"]
 
 

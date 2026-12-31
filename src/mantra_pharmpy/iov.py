@@ -33,6 +33,7 @@ from pharmpy.model import (
     Parameter,
 )
 
+from .accounting import to_sympy
 from .parameters import make_parameter
 from .ir import (
     RandomEffectBlockIR,
@@ -1130,11 +1131,12 @@ def _extract_eq_column_and_category(
 
 
 def strip_zeroed_iov_piecewise(
-    before_ode_statements: list[Any],
+    before_ode_statements: list[Any], random_effects: set[str], kept: set[str]
 ) -> tuple[list[Any], dict[sympy.Symbol, sympy.Expr]]:
-    """Collapse residual `IOV_i = Piecewise((0, Eq(OCC, c_1)), ...)` statements left behind by
-    `pharmpy.modeling.remove_iov(model)` so that `ETAI_i = ETA_X + IOV_i` folds cleanly back to
-    `ETA_X`.
+    """Collapse the `IOV_i = Piecewise((0, Eq(OCC, c_1)), ...)` statements left behind by
+    `pharmpy.modeling.remove_iov(model)`, and with them the sums `ETAI_i = ETA_X + IOV_i` that are
+    then a random effect alone. Which statement is which is read from what it says, never from its
+    symbol's name; a symbol in `kept` is read elsewhere and stays.
     """
     zero_helpers: set[sympy.Symbol] = set()
     for stmt in before_ode_statements:
@@ -1169,7 +1171,8 @@ def strip_zeroed_iov_piecewise(
         expr = stmt.expression._sympy_() if hasattr(stmt.expression, "_sympy_") else stmt.expression
         subbed = sympy.simplify(expr.subs(zero_subs).subs(alias_subs))
         # PharmPy's `ETAI1 = ETA_1 + IOV_1` becomes `ETAI1 = ETA_1` after `IOV_1 -> 0`
-        if sym.name.startswith("ETAI") and subbed.is_Symbol:
+        reads_zero = bool(expr.free_symbols & zero_helpers)
+        if reads_zero and sym.name not in kept and subbed.is_Symbol and subbed.name in random_effects:
             alias_subs[sym] = subbed
             continue
         cleaned.append(Assignment.create(sym, subbed))
@@ -1299,25 +1302,29 @@ def reconstruct_iov_from_pharmpy(
     iov_eta_set = set(iov_rvs.names)
     # Track `lhs_sym -> Piecewise` for statements whose branches select IOV etas
     piecewise_by_lhs: dict[sympy.Symbol, sympy.Piecewise] = {}
-    init_zero_lhs: set[sympy.Symbol] = set()
     non_iov_statements: list[Any] = []
 
+    def selects_iov(rhs: Any) -> bool:
+        return isinstance(rhs, sympy.Piecewise) and any(
+            isinstance(val, sympy.Symbol) and str(val) in iov_eta_set for val, _ in rhs.args
+        )
+
+    selectors = {
+        to_sympy(stmt.symbol)
+        for stmt in before_ode_statements
+        if hasattr(stmt, "symbol") and hasattr(stmt, "expression") and selects_iov(to_sympy(stmt.expression))
+    }
     for stmt in before_ode_statements:
         if not (hasattr(stmt, "symbol") and hasattr(stmt, "expression")):
             non_iov_statements.append(stmt)
             continue
         lhs = stmt.symbol._sympy_() if hasattr(stmt.symbol, "_sympy_") else stmt.symbol
         rhs = stmt.expression._sympy_() if hasattr(stmt.expression, "_sympy_") else stmt.expression
-        if rhs == 0 and lhs.name.startswith("IOV_"):
-            init_zero_lhs.add(lhs)
+        if rhs == 0 and lhs in selectors:
+            continue  # the selector's initial value
+        if selects_iov(rhs):
+            piecewise_by_lhs[lhs] = rhs
             continue
-        if isinstance(rhs, sympy.Piecewise):
-            branch_syms = {
-                str(val) for val, _ in rhs.args if isinstance(val, sympy.Symbol)
-            }
-            if branch_syms & iov_eta_set:
-                piecewise_by_lhs[lhs] = rhs
-                continue
         non_iov_statements.append(stmt)
 
     if not piecewise_by_lhs:
@@ -1375,20 +1382,6 @@ def reconstruct_iov_from_pharmpy(
     total_arity = sum(len(dists[0].names) for _, dists in sig_groups)
     use_meta_effects = len(meta_effects) == total_arity
 
-    # Map `IOV_i -> paired ETA_X` from `ETAIi = ETA_X + IOV_i` statements when present
-    paired_eta_by_lhs: dict[sympy.Symbol, str] = {}
-    for stmt in non_iov_statements:
-        if not (hasattr(stmt, "symbol") and hasattr(stmt, "expression")):
-            continue
-        sym = stmt.symbol._sympy_() if hasattr(stmt.symbol, "_sympy_") else stmt.symbol
-        expr = stmt.expression._sympy_() if hasattr(stmt.expression, "_sympy_") else stmt.expression
-        if sym.name.startswith("ETAI") and isinstance(expr, sympy.Add) and len(expr.args) == 2:
-            a0, a1 = expr.args
-            if a0 in piecewise_by_lhs and a1.is_Symbol:
-                paired_eta_by_lhs[a0] = str(a1)
-            elif a1 in piecewise_by_lhs and a0.is_Symbol:
-                paired_eta_by_lhs[a1] = str(a0)
-
     effect_names: list[str] = []
     structure_groups: list[list[str]] = []
     cov_blocks: list[list[list[float]]] = []
@@ -1413,16 +1406,9 @@ def reconstruct_iov_from_pharmpy(
             lhs_sym = eta_tuple_to_lhs[slice_tuple]
             if use_meta_effects:
                 eff_name = meta_effects[effect_counter]
-            elif lhs_sym.name.startswith("IOV_") and len(lhs_sym.name) > 4 and not lhs_sym.name[4:].isdigit():
-                eff_name = lhs_sym.name[4:]
-            elif lhs_sym in paired_eta_by_lhs:
-                paired_name = paired_eta_by_lhs[lhs_sym]
-                if paired_name.startswith("ETA_"):
-                    eff_name = f"KAPPA_{paired_name[4:]}"
-                else:
-                    eff_name = f"KAPPA_{paired_name}"
             else:
-                eff_name = f"KAPPA_{lhs_sym.name}"
+                # The effect takes the name the source itself gives what the occasion selects.
+                eff_name = lhs_sym.name
             effect_counter += 1
             grp_effects.append(eff_name)
             effect_names.append(eff_name)
@@ -1547,7 +1533,10 @@ def reconstruct_iov_from_pharmpy(
         # PharmPy's `add_iov` emits `ETAI1 = ETA_1 + IOV_1`; inline `ETAI1` into downstream
         # individual parameter expressions unless `ETAI1` was itself an authored individual parameter
         authored_indivs = set((mantra_meta.get("indiv_units") or {}).keys())
-        if sym.name.startswith("ETAI") and sym.name not in authored_indivs:
+        occasion_sum = expr.free_symbols & set(lhs_to_effect_sym) and {
+            s.name for s in expr.free_symbols - set(lhs_to_effect_sym)
+        } <= set(model.random_variables.names)
+        if occasion_sum and sym.name not in authored_indivs:
             helper_subs[sym] = subbed
             continue
         remaining_before_odes.append(Assignment.create(sym, subbed))

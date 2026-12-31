@@ -85,6 +85,46 @@ class Source:
     ledger: Ledger
     not_transferred: list[dict[str, str]]
 
+    @property
+    def central(self) -> str | None:
+        return central_compartment(set(self.flows))
+
+
+def central_compartment(flows: set[tuple[str, str | None]]) -> str | None:
+    """The one compartment that is eliminated from, whatever it is called; `None` where there is
+    none or several."""
+    eliminated = [start for start, end in flows if end is None]
+    return eliminated[0] if len(eliminated) == 1 else None
+
+
+def compartment_flows(system: Any) -> set[tuple[str, str | None]]:
+    """The nonzero flows of a PharmPy system by compartment name, `None` for the output."""
+    names = list(system.compartment_names)
+    compartments = {name: system.find_compartment(name) for name in names}
+    flows = {
+        (a, b) for a in names for b in names if a != b and system.get_flow(compartments[a], compartments[b]) != 0
+    }
+    return flows | {(a, None) for a in names if system.get_flow(compartments[a], output) != 0}
+
+
+def intravenous_compartment(flows: set[tuple[str, str | None]], dosed: set[str]) -> str | None:
+    """Of two dosed compartments, the one the other's amount reaches and that does not lead back;
+    `None` where the flows do not say."""
+
+    def reaches(start: str) -> set[str]:
+        seen: set[str] = set()
+        ahead = [start]
+        while ahead:
+            here = ahead.pop()
+            for a, b in flows:
+                if a == here and b is not None and b not in seen:
+                    seen.add(b)
+                    ahead.append(b)
+        return seen
+
+    fed = [name for name in dosed if any(name in reaches(other) for other in dosed - {name})]
+    return fed[0] if len(fed) == 1 else None
+
 
 def _is_state(node: sympy.Basic) -> bool:
     return isinstance(node, sympy.core.function.AppliedUndef) and node.func.__name__.startswith("A_")

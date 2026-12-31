@@ -23,6 +23,7 @@ import sympy
 from pharmpy.model import Model
 
 from . import units
+from .accounting import central_compartment, compartment_flows, intravenous_compartment
 from .errors import Refusal
 
 POINTS = 4
@@ -370,9 +371,11 @@ def _compare_at(
     modelled = translated.dose_values()
     dosed = [n for n in system.compartment_names if system.find_compartment(n).doses]
     columns = {column.name for column in model.datainfo} | {"RATE", "DUR", "DURATION", "AMT"}
+    flows = compartment_flows(system)
+    intravenous = intravenous_compartment(flows, set(dosed)) if len(dosed) == 2 else central_compartment(flows)
     for name in dosed:
         compartment = system.find_compartment(name)
-        route = "all" if "all" in modelled else ("iv" if name == "CENTRAL" else "extravascular")
+        route = "all" if "all" in modelled else ("iv" if name == intravenous else "extravascular")
         block = modelled[route]
         _agree(f"lag_time.{name}", _number(compartment.lag_time, env), block.get("lag", 0.0))
         _agree(f"bioavailability.{name}", _number(compartment.bioavailability, env), block.get("bioavailability", 1.0))
