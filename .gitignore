@@ -6,3 +6,6 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+# CI puts a MANTRA checkout and its executable here.
+mantra-src/
+mantra-bin/
