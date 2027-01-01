@@ -5,12 +5,12 @@ description: >-
 inputs:
   ref:
     description: Commit of mantra-opnca/mantra. The tests read fixtures from it.
-    default: ce685aff247e69eb2cc61597340f6f85b560ab1c
+    default: 01da42c9c5aa5451a42c4f57330b21c7bb3f7367
   release:
     description: >-
-      A published mantra release tag, such as v0.1.0, to download in place of building. Set the
-      default here once that release exists and `ref` is its commit.
-    default: ""
+      A published mantra release tag to download in place of building. `ref` is that release's
+      commit. Set to an empty string to build `ref`.
+    default: v0.1.0
 runs:
   using: composite
   steps:
