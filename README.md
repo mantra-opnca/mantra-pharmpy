@@ -1,7 +1,5 @@
 # mantra-pharmpy
 
-**MANTRA is still under development. Installation is not recommended.**
-
 This adapter is for a pharmacometrician who already has a model in
 [PharmPy](https://pharmpy.github.io/) or NONMEM and wants to evaluate it with
 [MANTRA](https://github.com/mantra-opnca/mantra), or who has a MANTRA package

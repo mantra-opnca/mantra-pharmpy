@@ -95,14 +95,13 @@ jobs:
           path: dist
       - name: Create the release
         run: |
-          printf '%s\n' '**MANTRA is still under development. Installation is not recommended.**' > notes.md
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             tag=rehearsal-v$VERSION
             gh release delete "$tag" --yes 2>/dev/null || true
-            gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md --generate-notes
+            gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "$tag" --generate-notes
           else
             tag=$GITHUB_REF_NAME
-            gh release create "$tag" dist/* --verify-tag --title "$tag" --notes-file notes.md --generate-notes
+            gh release create "$tag" dist/* --verify-tag --title "$tag" --generate-notes
           fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
